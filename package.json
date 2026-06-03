@@ -1,0 +1,16 @@
+{
+  "name": "ai-showrunner-monorepo",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "scripts": {
+    "dev": "npm -w backend run dev & npm -w frontend run dev",
+    "dev:frontend": "npm -w frontend run dev",
+    "dev:backend": "npm -w backend run dev",
+    "build": "npm -w frontend run build",
+    "lint": "npm -w frontend run lint"
+  }
+}
+
