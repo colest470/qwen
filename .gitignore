@@ -7,6 +7,8 @@ node_modules
 backend/node_modules
 backend/dist
 backend/.env
+backend/src/.env
 backend/README.md
 node_modules
 backend/showrunner.sqlite
+backend/src/showrunner.sqlite

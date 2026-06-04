@@ -1,12 +1,24 @@
-const QWEN_BASE = process.env.QWEN_BASE_URL ?? 'https://dashscope.aliyuncs.com';
+
+import OpenAI from 'openai';
+
+const QWEN_BASE = process.env.QWEN_BASE_URL ?? 'https://dashscope.aliyuncs.com/compatible-mode/v1';
+const QWEN_API_KEY = process.env.QWEN_API_KEY ?? process.env.DASHSCOPE_API_KEY;
+const QWEN_MODEL = process.env.QWEN_MODEL ?? 'qwen-plus';
+
+function getOpenAIClient() {
+  if (!QWEN_API_KEY) {
+    throw new Error('Qwen API key is missing; set DASHSCOPE_API_KEY or QWEN_API_KEY');
+  }
+  return new OpenAI({
+    apiKey: QWEN_API_KEY,
+    baseURL: QWEN_BASE,
+  });
+}
 
 export async function generateScenesViaQwen({ prompt, characters, memory }) {
-  const apiKey = process.env.QWEN_API_KEY;
-  if (!apiKey) return null;
 
-  // DashScope compatible chat completions style (kept modular; adjust to your exact Qwen endpoint/model as needed)
   const system = `
-You are an AI Showrunner agent. Return STRICT JSON only (no markdown).
+You are an AI Showrunner agent. Return STRICT JSON only.
 Schema:
 {
   "scenes": [
@@ -21,10 +33,6 @@ Schema:
     "character_bible": "string"
   }
 }
-Rules:
-- Keep character visuals consistent with memory.
-- 4 short scenes max unless user asks more.
-- Dialogue should be punchy and suited for vertical short drama.
 `.trim();
 
   const user = `
@@ -38,40 +46,38 @@ Existing memory:
 ${memory ?? '(none)'}
 `.trim();
 
-  const body = {
-    model: process.env.QWEN_MODEL ?? 'qwen-plus',
-    input: {
+  // Declare response in the outer scope so it's accessible everywhere in the function
+  let response;
+
+  try {
+    const openai = getOpenAIClient();
+    response = await openai.chat.completions.create({
+      model: QWEN_MODEL,
       messages: [
         { role: 'system', content: system },
         { role: 'user', content: user },
       ],
-    },
-    parameters: {
       temperature: 0.7,
       max_tokens: 1200,
-    },
-  };
+      // Enforce JSON Mode natively at the API gateway level
+      response_format: { type: "json_object" }
+    });
+  } catch (error) {
+    console.error('Error generating scenes via Qwen:', error);
+    throw new Error(`Failed to generate scenes via Qwen: ${error.message}`);
+  }
 
-  const res = await fetch(`${QWEN_BASE}/api/v1/services/aigc/text-generation/generation`, {
-    method: 'POST',
-    headers: {
-      authorization: `Bearer ${apiKey}`,
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify(body),
-  });
+  console.log('Qwen API Response:', response);
 
-  if (!res.ok) return null;
-  const data = await res.json();
-
-  // DashScope returns output.text; we expect it to be JSON as instructed.
-  const text = data?.output?.text ?? data?.output?.choices?.[0]?.message?.content;
-  if (!text || typeof text !== 'string') return null;
+  const text = response?.choices?.[0]?.message?.content;
+  if (!text || typeof text !== 'string') {
+    throw new Error('Qwen returned no text output');
+  }
 
   try {
     return JSON.parse(text);
-  } catch {
-    return null;
+  } catch (error) {
+    console.error('Raw unparsable text output from Qwen:', text);
+    throw new Error(`Qwen response parsing failed: ${error?.message ?? 'unknown error'}`);
   }
 }
-

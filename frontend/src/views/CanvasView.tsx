@@ -3,18 +3,25 @@ import gsap from 'gsap';
 import clsx from 'clsx';
 import { Play, Radar, Sparkles } from 'lucide-react';
 import { MagneticButton } from '../components/ui/MagneticButton';
-import { mockLogs, mockStages, type PipelineStage, type ShowrunnerLog } from '../lib/mock';
 import { startPipeline, streamPipeline, type PipelineEvent } from '../lib/api';
+import type { PipelineStage, ShowrunnerLog } from '../lib/mock';
 
 type StageKey = PipelineStage['key'];
 
 const stageOrder: StageKey[] = ['script', 'storyboard', 'video', 'edit'];
 
+const initialStages: PipelineStage[] = [
+  { key: 'script', title: 'Scriptwriting', subtitle: 'Qwen JSON Scenes + Dialogue', status: 'idle', progress: 0, eta: '—' },
+  { key: 'storyboard', title: 'Storyboard', subtitle: 'Keyframes + Visual Consistency', status: 'idle', progress: 0, eta: '—' },
+  { key: 'video', title: 'Wan / HappyHorse', subtitle: 'Scene Motion Batches', status: 'idle', progress: 0, eta: '—' },
+  { key: 'edit', title: 'Final Edit', subtitle: 'FFmpeg Timeline + Subtitles', status: 'idle', progress: 0, eta: '—' },
+];
+
 export function CanvasView() {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [runId, setRunId] = useState<string | null>(null);
-  const [stages, setStages] = useState<PipelineStage[]>(() => structuredClone(mockStages));
-  const [logs, setLogs] = useState<ShowrunnerLog[]>(() => structuredClone(mockLogs));
+  const [stages, setStages] = useState<PipelineStage[]>(() => structuredClone(initialStages));
+  const [logs, setLogs] = useState<ShowrunnerLog[]>([]);
   const [assetUrl, setAssetUrl] = useState<string | null>(null);
 
   const stageByKey = useMemo(() => {
@@ -61,7 +68,7 @@ export function CanvasView() {
     setAssetUrl(null);
     const { runId: id } = await startPipeline({});
     setRunId(id);
-    setStages(structuredClone(mockStages).map((s) => ({ ...s, status: 'idle', progress: 0, eta: '—' })));
+    setStages(structuredClone(initialStages).map((s) => ({ ...s, status: 'idle', progress: 0, eta: '—' })));
     setLogs([]);
     pushLog({ level: 'info', msg: `Run created: ${id}` });
 

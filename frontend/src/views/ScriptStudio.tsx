@@ -5,7 +5,7 @@ import { FileJson2, Image, Sparkles, Wand2 } from 'lucide-react';
 import clsx from 'clsx';
 import { MagneticButton } from '../components/ui/MagneticButton';
 import { generateScript } from '../lib/api';
-import { mockKeyframes, mockQwenScenes, type QwenScene } from '../lib/mock';
+import type { QwenScene } from '../lib/mock';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -14,8 +14,9 @@ export function ScriptStudio() {
   const [prompt, setPrompt] = useState(
     'Write a 4-scene cyberpunk romance short drama in vertical 9:16 style. Keep scenes snappy, high tension, and end on a cliffhanger.'
   );
-  const [scenes, setScenes] = useState<QwenScene[]>(mockQwenScenes);
+  const [scenes, setScenes] = useState<QwenScene[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useLayoutEffect(() => {
     if (!rootRef.current) return;
@@ -43,6 +44,7 @@ export function ScriptStudio() {
 
   const onGenerate = async () => {
     setLoading(true);
+    setError(null);
     try {
       const res = await generateScript({
         prompt,
@@ -52,9 +54,8 @@ export function ScriptStudio() {
         ],
       });
       setScenes(res.scenes);
-    } catch {
-      // fall back to mock on demo
-      setScenes(mockQwenScenes);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unknown error generating script');
     } finally {
       setLoading(false);
     }
@@ -91,6 +92,11 @@ export function ScriptStudio() {
           onChange={(e) => setPrompt(e.target.value)}
           className="mt-3 h-24 w-full resize-none rounded-xl bg-black/30 p-3 text-sm text-text-primary ring-1 ring-white/10 outline-none focus:ring-white/20"
         />
+        {error ? (
+          <div className="mt-3 rounded-2xl border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-200">
+            {error}
+          </div>
+        ) : null}
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
@@ -125,19 +131,28 @@ export function ScriptStudio() {
             </div>
           </div>
           <div className="p-4">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {mockKeyframes.map((k) => (
-                <div key={k.id} className="group relative overflow-hidden rounded-2xl bg-white/6 ring-1 ring-white/10">
-                  <div className={clsx('aspect-[4/5] bg-gradient-to-br', k.gradient)} />
-                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_25%,rgba(255,255,255,0.18),transparent_55%)] opacity-0 transition group-hover:opacity-100" />
-                  <div className="absolute bottom-0 left-0 right-0 p-2">
-                    <div className="rounded-xl bg-black/35 px-2 py-1 text-[11px] text-text-secondary ring-1 ring-white/10 backdrop-blur-md">
-                      {k.label}
+            {scenes.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-white/10 bg-black/20 p-8 text-center text-sm text-text-secondary">
+                Generate a Qwen script to populate the storyboard preview.
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {scenes.map((scene) => (
+                  <div key={scene.scene_number} className="group relative overflow-hidden rounded-2xl bg-white/6 ring-1 ring-white/10">
+                    <div className="aspect-[4/5] bg-gradient-to-br from-fuchsia-500/25 via-sky-500/10 to-white/5" />
+                    <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_25%,rgba(255,255,255,0.18),transparent_55%)] opacity-0 transition group-hover:opacity-100" />
+                    <div className="absolute bottom-0 left-0 right-0 p-3">
+                      <div className="rounded-xl bg-black/35 px-2 py-1 text-[11px] text-text-secondary ring-1 ring-white/10 backdrop-blur-md">
+                        Scene {scene.scene_number}
+                      </div>
+                      <div className="mt-2 text-[11px] leading-5 text-text-muted line-clamp-3">
+                        {scene.visual_description}
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
             <div className="mt-4 text-xs text-text-muted">
               Tip: in a real pipeline this panel would be seeded by image generation + character bible prompts for consistent faces/outfits.
             </div>

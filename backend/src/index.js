@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import morgan from 'morgan';
@@ -20,6 +21,8 @@ app.use(
 app.use(express.json({ limit: '2mb' }));
 app.use(morgan('dev'));
 
+app.use("/", (req, res, next) => console.log(`${req.method} ${req.url}`) || next());
+
 app.get('/health', (_req, res) => res.json({ ok: true }));
 
 app.use('/api', scriptRouter);
@@ -29,4 +32,3 @@ app.use('/api', compileRouter);
 app.listen(PORT, () => {
   console.log(`Backend listening on http://localhost:${PORT}`);
 });
-
