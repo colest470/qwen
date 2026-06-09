@@ -5,8 +5,8 @@ import { addLog } from '../services/db.js';
 export const pipelineRouter = Router();
 
 pipelineRouter.post('/video-pipeline/start', async (req, res) => {
-  const { runId } = req.body ?? {};
-  const out = await startRun({ runId });
+  const { runId, scenes, characterBible, prompt } = req.body ?? {};
+  const out = await startRun({ runId, scenes, characterBible, prompt });
   await addLog(out.runId, 'info', 'SSE stream available at /api/video-pipeline/stream');
   res.json(out);
 });

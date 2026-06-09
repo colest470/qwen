@@ -1,21 +1,25 @@
 import { Router } from 'express';
 import { nanoid } from 'nanoid';
+import OpenAI from 'openai'; // Import OpenAI client library
+import 'dotenv/config'; 
 import { addLog, addRun, setRunStatus } from '../services/db.js';
 import { generateScenesViaQwen } from '../services/qwen.js';
 
-// 1. Initialize dotenv to load the variables into process.env
-import 'dotenv/config'; 
-
 export const scriptRouter = Router();
 
-// 2. Access your environment variables anywhere using process.env
-const apiKey = process.env.QWEN_API_KEY;
-const apiEndpoint = process.env.QWEN_BASE_URL;
-
-// (Optional) Quick sanity check during development to ensure keys are loading
-if (!apiKey) {
-  console.warn("⚠️ Warning: API_KEY is missing from environment variables.");
+// Validate required environment variables
+if (!process.env.QWEN_API_KEY) {
+  console.warn("Warning: QWEN_API_KEY is missing from environment variables.");
 }
+if (!process.env.QWEN_BASE_URL) {
+  console.warn("Warning: QWEN_BASE_URL is missing from environment variables.");
+}
+
+// 1. Initialize the OpenAI client using your verified working syntax
+const openai = new OpenAI({
+    apiKey: process.env.QWEN_API_KEY,
+    baseURL: process.env.QWEN_BASE_URL,
+});
 
 const memoryBySession = new Map();
 
@@ -31,13 +35,13 @@ scriptRouter.post('/generate-script', async (req, res) => {
   try {
     const memory = memoryBySession.get(sessionId)?.character_bible ?? null;
     
-    // 3. Pass the credentials into your service function if it requires them
+    // 2. Pass the instantiated openai client down to your service function
+    // (This prevents you from having to recreate the client or pass raw keys deep into services)
     const qwen = await generateScenesViaQwen({ 
       prompt, 
       characters, 
       memory,
-      apiKey,       // Passing the key from process.env
-      apiEndpoint   // Passing the endpoint from process.env
+      openai // Passing the working client instance
     });
 
     if (!qwen || !Array.isArray(qwen.scenes)) {

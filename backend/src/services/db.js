@@ -29,6 +29,17 @@ export async function initDb() {
     );
   `);
 
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS run_data (
+      run_id TEXT PRIMARY KEY,
+      scenes_json TEXT,
+      keyframes_json TEXT,
+      video_jobs_json TEXT,
+      character_bible TEXT,
+      updated_at INTEGER NOT NULL
+    );
+  `);
+
   return db;
 }
 
@@ -56,5 +67,51 @@ export async function setRunStatus(runId, status) {
 export async function addLog(runId, level, msg, t = Date.now()) {
   const d = getDb();
   await d.run(`INSERT INTO logs (run_id, t, level, msg) VALUES (?,?,?,?)`, runId, t, level, msg);
+}
+
+export async function saveRunData(runId, patch = {}) {
+  const d = getDb();
+  const existing = await d.get(`SELECT * FROM run_data WHERE run_id = ?`, runId);
+  const now = Date.now();
+
+  const scenes_json = patch.scenes !== undefined ? JSON.stringify(patch.scenes) : existing?.scenes_json ?? null;
+  const keyframes_json = patch.keyframes !== undefined ? JSON.stringify(patch.keyframes) : existing?.keyframes_json ?? null;
+  const video_jobs_json = patch.videoJobs !== undefined ? JSON.stringify(patch.videoJobs) : existing?.video_jobs_json ?? null;
+  const character_bible = patch.characterBible !== undefined ? patch.characterBible : existing?.character_bible ?? null;
+
+  await d.run(
+    `INSERT OR REPLACE INTO run_data (run_id, scenes_json, keyframes_json, video_jobs_json, character_bible, updated_at)
+     VALUES (?,?,?,?,?,?)`,
+    runId,
+    scenes_json,
+    keyframes_json,
+    video_jobs_json,
+    character_bible,
+    now
+  );
+}
+
+export async function getRunData(runId) {
+  const d = getDb();
+  const row = await d.get(`SELECT * FROM run_data WHERE run_id = ?`, runId);
+  if (!row) return null;
+
+  const parse = (s) => {
+    if (!s) return null;
+    try {
+      return JSON.parse(s);
+    } catch {
+      return null;
+    }
+  };
+
+  return {
+    runId: row.run_id,
+    scenes: parse(row.scenes_json),
+    keyframes: parse(row.keyframes_json),
+    videoJobs: parse(row.video_jobs_json),
+    characterBible: row.character_bible,
+    updatedAt: row.updated_at,
+  };
 }
 
