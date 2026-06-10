@@ -40,6 +40,17 @@ export async function initDb() {
     );
   `);
 
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS media (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      run_id TEXT NOT NULL,
+      type TEXT NOT NULL,
+      url TEXT NOT NULL,
+      path TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+  `)
+
   return db;
 }
 
@@ -115,3 +126,30 @@ export async function getRunData(runId) {
   };
 }
 
+export async function addMedia(runId, type, url, path) {
+  const d = getDb();
+  await d.run(
+    `INSERT INTO media (run_id, type, url, path, created_at) VALUES (?,?,?,?,?)`,
+    runId,
+    type,
+    url,
+    path,
+    Date.now()
+  );
+}
+
+export async function getMedia(runId, type = null) {
+  const d = getDb();
+  const rows = await d.all(
+    `SELECT * FROM media WHERE run_id = ? ${type ? 'AND type = ?' : ''}`,
+    ...(type ? [runId, type] : [runId])
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    runId: r.run_id,
+    type: r.type,
+    url: r.url,
+    path: r.path,
+    createdAt: r.created_at,
+  }));
+}

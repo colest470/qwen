@@ -19,7 +19,7 @@ const initialStages: PipelineStage[] = [
 
 export function CanvasView() {
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const [runId, setRunId] = useState<string | null>(null);
+  const [runId, setRunId] = useState<string | null>(() => sessionStorage.getItem('showrunner_runId'));
   const [stages, setStages] = useState<PipelineStage[]>(() => structuredClone(initialStages));
   const [logs, setLogs] = useState<ShowrunnerLog[]>([]);
   const [assetUrl, setAssetUrl] = useState<string | null>(null);
@@ -66,8 +66,10 @@ export function CanvasView() {
 
   const startRun = async () => {
     setAssetUrl(null);
-    const { runId: id } = await startPipeline({});
+    const existingRunId = sessionStorage.getItem('showrunner_runId');
+    const { runId: id } = await startPipeline(existingRunId ? { runId: existingRunId } : {});
     setRunId(id);
+    sessionStorage.setItem('showrunner_runId', id);
     setStages(structuredClone(initialStages).map((s) => ({ ...s, status: 'idle', progress: 0, eta: '—' })));
     setLogs([]);
     pushLog({ level: 'info', msg: `Run created: ${id}` });

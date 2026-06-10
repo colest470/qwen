@@ -35,8 +35,6 @@ scriptRouter.post('/generate-script', async (req, res) => {
   try {
     const memory = memoryBySession.get(sessionId)?.character_bible ?? null;
     
-    // 2. Pass the instantiated openai client down to your service function
-    // (This prevents you from having to recreate the client or pass raw keys deep into services)
     const qwen = await generateScenesViaQwen({ 
       prompt, 
       characters, 

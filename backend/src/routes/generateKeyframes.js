@@ -1,13 +1,13 @@
 import { Router } from 'express';
 import { addLog, getRunData, saveRunData } from '../services/db.js';
 import * as dashscope from '../services/dashscope.js';
+import { generateVideo } from '../services/videoCurl.js';
 
 export const keyframesRouter = Router();
 
 keyframesRouter.post('/generate-keyframes', async (req, res) => {
   const runId = String(req.body?.runId ?? '');
   const scenes = Array.isArray(req.body?.scenes) ? req.body.scenes : null;
-  const characterBible = req.body?.characterBible ?? null;
 
   if (!runId) return res.status(400).json({ error: 'runId is required' });
 
@@ -43,16 +43,16 @@ keyframesRouter.post('/generate-keyframes', async (req, res) => {
 
     try {
       await addLog(runId, 'info', `qwen-image: scene ${sceneNumber} — dispatching`);
-      const { imageUrl, response } = await dashscope.generateImage({ prompt });
+      const { videoUrl, response } = await dashscope.generateImage({ prompt });
 
-      if (!imageUrl) {
-        throw new Error('No image URL in DashScope response');
+      if (!videoUrl) {
+        throw new Error('No video URL in DashScope response');
       }
 
       keyframes.push({
         scene_number: sceneNumber,
         status: 'done',
-        imageUrl,
+        videoUrl,
         prompt,
         visual_description: visual,
       });
@@ -70,7 +70,7 @@ keyframesRouter.post('/generate-keyframes', async (req, res) => {
     }
   }
 
-  await saveRunData(runId, { keyframes, characterBible: bible });
+  await saveRunData(runId, { keyframes});
 
   const ok = keyframes.filter((k) => k.status === 'done').length;
   res.json({ runId, keyframes, summary: { total: keyframes.length, succeeded: ok, failed: keyframes.length - ok } });

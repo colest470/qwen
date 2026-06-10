@@ -25,6 +25,9 @@ videoRouter.post('/generate-video', async (req, res) => {
     return res.status(400).json({ error: 'runId with scenes or explicit prompt is required' });
   }
 
+  console.log(prompt, runId, sceneNumber);
+  return
+
   let videoPrompt = prompt;
   if (!videoPrompt && runId && sceneNumber != null) {
     const data = await getRunData(runId);
@@ -207,3 +210,23 @@ videoRouter.post('/video-jobs/:runId/poll', async (req, res) => {
   await saveRunData(runId, { videoJobs: jobs });
   res.json({ runId, jobs, updated });
 });
+
+// curl --location 'https://ws-jczwaix098uba7q8.ap-southeast-1.maas.aliyuncs.com/api/v1/services/aigc/video-generation/video-synthesis' \
+// -H 'X-DashScope-Async: enable' \
+// -H 'Authorization: Bearer sk-ws-H.IIXHXD.qDdy.MEUCIHzEn7ofRiUge2mDDwhrjd91kvpNauDFWqYwGJxKVMX9AiEAwXAVojnguYHVy7IdlpFjp80PRFG8sQPujiE11kGLjpk' \
+// -H 'Content-Type: application/json' \
+// -d '{
+// "model": "happyhorse-1.0-t2v",
+// "input": {
+// "prompt": "A miniature city built from cardboard and bottle caps comes to life at night. A cardboard train slowly passes through, with small lights dotting the scene and illuminating the way ahead."
+// },
+// "parameters": {
+// "resolution": "720P",
+// "ratio": "16:9",
+// "duration": 5
+// } 
+// }'
+// {"output":{"task_id":"8859b537-6a93-4c6c-93ad-1863f8ddf0a8","task_status":"PENDING"},"request_id":"62986a1f-6ecb-9afb-b9c9-f2350ad8b6d4"}
+
+// curl -X GET 'https://ws-jczwaix098uba7q8.ap-southeast-1.maas.aliyuncs.com/api/v1/tasks/8859b537-6a93-4c6c-93ad-1863f8ddf0a8' \
+// -H 'Authorization: Bearer sk-ws-H.IIXHXD.qDdy.MEUCIHzEn7ofRiUge2mDDwhrjd91kvpNauDFWqYwGJxKVMX9AiEAwXAVojnguYHVy7IdlpFjp80PRFG8sQPujiE11kGLjpk'

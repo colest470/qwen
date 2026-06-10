@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, useEffect } from 'react';
 import gsap from 'gsap';
 import clsx from 'clsx';
 import { Captions, Film, Scissors, Volume2 } from 'lucide-react';
@@ -25,6 +25,24 @@ export function EditorView() {
     if (t < 21) return 'MARA: Then we don’t cut. We splice.';
     return 'KAI: The signal’s moving—run.';
   }, [t]);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const runId = location.pathname.split('/editor/')[1];
+        if (!runId) return;
+
+        const response = await fetch(`/api/video-jobs/${encodeURIComponent(runId)}`);
+
+        if(!response.ok) {
+          console.log('EditorView successfully fetched video jobs for runId:', runId);
+        }
+        console.log('EditorView loaded with runId:', runId);
+      } catch (err) {
+        console.error('Error occurred while loading EditorView:', err);
+      }
+    })()
+  }, []);
 
   useLayoutEffect(() => {
     if (!rootRef.current || !waveRef.current) return;
