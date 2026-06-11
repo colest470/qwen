@@ -30,12 +30,12 @@ export async function initDb() {
   `);
 
   await db.exec(`
-    CREATE TABLE IF NOT EXISTS run_data (
+    CREATE TABLE IF NOT EXISTS scene_data (
       run_id TEXT PRIMARY KEY,
-      scenes_json TEXT,
-      keyframes_json TEXT,
-      video_jobs_json TEXT,
-      character_bible TEXT,
+      scenes_number TEXT,
+      visual_description TEXT,
+      dialogue TEXT,
+      audio_cues TEXT,
       updated_at INTEGER NOT NULL
     );
   `);
@@ -82,7 +82,7 @@ export async function addLog(runId, level, msg, t = Date.now()) {
 
 export async function saveRunData(runId, patch = {}) {
   const d = getDb();
-  const existing = await d.get(`SELECT * FROM run_data WHERE run_id = ?`, runId);
+  const existing = await d.get(`SELECT * FROM scene_data WHERE run_id = ?`, runId);
   const now = Date.now();
 
   const scenes_json = patch.scenes !== undefined ? JSON.stringify(patch.scenes) : existing?.scenes_json ?? null;
@@ -91,7 +91,7 @@ export async function saveRunData(runId, patch = {}) {
   const character_bible = patch.characterBible !== undefined ? patch.characterBible : existing?.character_bible ?? null;
 
   await d.run(
-    `INSERT OR REPLACE INTO run_data (run_id, scenes_json, keyframes_json, video_jobs_json, character_bible, updated_at)
+    `INSERT OR REPLACE INTO scene_data (run_id, scenes_json, keyframes_json, video_jobs_json, character_bible, updated_at)
      VALUES (?,?,?,?,?,?)`,
     runId,
     scenes_json,
@@ -104,7 +104,7 @@ export async function saveRunData(runId, patch = {}) {
 
 export async function getRunData(runId) {
   const d = getDb();
-  const row = await d.get(`SELECT * FROM run_data WHERE run_id = ?`, runId);
+  const row = await d.get(`SELECT * FROM scene_data WHERE run_id = ?`, runId);
   if (!row) return null;
 
   const parse = (s) => {
@@ -124,6 +124,32 @@ export async function getRunData(runId) {
     characterBible: row.character_bible,
     updatedAt: row.updated_at,
   };
+}
+
+export async function getVideoById(runId) {
+  const d = getDb();
+  const row = await d.get(`SELECT * FROM media WHERE run_id = ?`, runId);
+  if (!row) return null;
+
+    return {
+    id: row.id,
+    runId: row.run_id,
+    type: row.type,
+    url: row.url,
+    }
+}
+
+export async function getVideos() {
+  const d = getDb();
+  const rows = await d.all(`SELECT * FROM media ORDER BY id DESC`);
+  
+  return rows.map(row => ({
+    id: row.id,
+    runId: row.run_id,
+    type: row.type,
+    url: row.url,
+    createdAt: row.created_at
+  }));
 }
 
 export async function addMedia(runId, type, url, path) {
@@ -153,3 +179,22 @@ export async function getMedia(runId, type = null) {
     createdAt: r.created_at,
   }));
 }
+
+export async function setsceneData(runId, { scenes_number, visual_description, dialogue, audio_cues }) {
+  const d = getDb();
+  try {
+    await d.run(
+      `INSERT OR REPLACE INTO scene_data (run_id, scenes_number, visual_description, dialogue, audio_cues, updated_at)
+      VALUES (?,?,?,?,?,?)`,
+      runId,
+      scenes_number,
+      visual_description,
+      dialogue,
+      audio_cues,
+      Date.now()
+    );
+  } catch (error) {
+    console.error('Error setting scene data:', error);
+    throw error;
+  }
+} 

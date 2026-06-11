@@ -6,7 +6,7 @@ import { initDb } from './services/db.js';
 import { scriptRouter } from './routes/generateScript.js';
 import { keyframesRouter } from './routes/generateKeyframes.js';
 import { videoRouter } from './routes/generateVideo.js';
-import { pipelineRouter } from './routes/videoPipeline.js';
+// import { pipelineRouter } from './routes/videoPipeline.js';
 import { compileRouter } from './routes/compileDrama.js';
 
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3001;
@@ -30,7 +30,7 @@ app.get('/health', (_req, res) => res.json({ ok: true }));
 app.use('/api', scriptRouter);
 app.use('/api', keyframesRouter);
 app.use('/api', videoRouter);
-app.use('/api', pipelineRouter);
+// app.use('/api', pipelineRouter);
 app.use('/api', compileRouter);
 
 app.listen(PORT, () => {

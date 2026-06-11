@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { addLog, getRunData, saveRunData } from '../services/db.js';
-import * as dashscope from '../services/dashscope.js';
+import { addLog, getRunData, setsceneData, addMedia } from '../services/db.js';
+// import * as dashscope from '../services/dashscope.js';
 import { generateVideo } from '../services/videoCurl.js';
 
 export const keyframesRouter = Router();
@@ -11,69 +11,39 @@ keyframesRouter.post('/generate-keyframes', async (req, res) => {
 
   if (!runId) return res.status(400).json({ error: 'runId is required' });
 
-  let sceneList = scenes;
-  if (!sceneList) {
-    const data = await getRunData(runId);
-    sceneList = data?.scenes ?? null;
-  }
-
-  if (!Array.isArray(sceneList) || sceneList.length === 0) {
-    return res.status(400).json({ error: 'scenes array is required (or must exist on run)' });
-  }
-
-  await addLog(runId, 'info', `Storyboard: generating ${sceneList.length} keyframes via qwen-image-2.0-pro`);
-
-  const bible = characterBible ?? (await getRunData(runId))?.characterBible ?? null;
-  const keyframes = [];
-
-  for (const scene of sceneList) {
-    const sceneNumber = scene.scene_number ?? scene.sceneNumber ?? keyframes.length + 1;
-    const visual = scene.visual_description ?? scene.visualDescription ?? scene.prompt ?? '';
-
-    if (!visual) {
-      keyframes.push({
-        scene_number: sceneNumber,
-        status: 'skipped',
-        error: 'missing visual_description',
-      });
-      continue;
-    }
-
-    const prompt = dashscope.buildStoryboardPrompt(visual, { characterBible: bible });
+    // [
+    // {
+    //     scene_number: 1,
+    //     visual_description: 'Extreme close-up of a bearded Norse god—Odin—wearing a dark horned helm and a weathered blue cloak; one eye is covered by a leather patch, the other glows faintly gold. Lightning flashes in the stormy sky behind him as wind whips his raven-feathered cloak. He slowly turns his head toward the camera, then blinks—his glowing eye dims to ember-red.',
+    //     dialogue: [ [Object] ],
+    //     audio_cues: [ 'THUNDER_RUMBLE', 'WIND_GUST', 'RAVEN_CAW_FADE_IN' ]
+    // }
+    // ] // scenes
 
     try {
-      await addLog(runId, 'info', `qwen-image: scene ${sceneNumber} — dispatching`);
-      const { videoUrl, response } = await dashscope.generateImage({ prompt });
+        await setsceneData(runId, scenes);
 
-      if (!videoUrl) {
-        throw new Error('No video URL in DashScope response');
-      }
+        await addLog(runId, 'ok', `Scene data saved for run ${runId}`);
 
-      keyframes.push({
-        scene_number: sceneNumber,
-        status: 'done',
-        videoUrl,
-        prompt,
-        visual_description: visual,
-      });
+        const response = await generateVideo(scenes, runId, scenes[0].scene_number);
 
-      await addLog(runId, 'ok', `qwen-image: scene ${sceneNumber} complete`);
-    } catch (err) {
-      const msg = err?.message ?? String(err);
-      keyframes.push({
-        scene_number: sceneNumber,
-        status: 'error',
-        error: msg,
-        visual_description: visual,
-      });
-      await addLog(runId, 'error', `qwen-image: scene ${sceneNumber} failed — ${msg}`);
+        await addLog(runId, 'ok', `Video generated for run ${runId}, scene ${scenes[0].scene_number}`);
+
+        if (!response || !response.output.video_url) {
+            throw new Error('Video generation failed: No video URL in response');
+        }
+
+        const data = response;
+
+        if (!data || !data.output || !data.output.video_url) {
+            throw new Error('Video generation failed: Invalid response structure');
+        }
+
+        return res.status(200).json({ videoUrl: data.output.video_url, runId: runId, sceneNumber: scenes[0].scene_number, orig_prompt: data.output.orig_prompt });
+    } catch(error) {
+        console.error('Error saving scene data:', error);
+        return res.status(500).json({ error: 'Failed to save scene data' });
     }
-  }
-
-  await saveRunData(runId, { keyframes});
-
-  const ok = keyframes.filter((k) => k.status === 'done').length;
-  res.json({ runId, keyframes, summary: { total: keyframes.length, succeeded: ok, failed: keyframes.length - ok } });
 });
 
 keyframesRouter.get('/keyframes/:runId', async (req, res) => {

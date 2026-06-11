@@ -10,7 +10,7 @@ export type GenerateScriptRequest = {
 export type Keyframe = {
   scene_number: number;
   status: 'done' | 'error' | 'skipped';
-  imageUrl?: string;
+  videoUrl?: string;
   visual_description?: string;
   prompt?: string;
   error?: string;

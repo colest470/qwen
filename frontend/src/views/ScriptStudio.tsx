@@ -8,7 +8,6 @@ import { generateKeyframes, generateScript, startPipeline, type Keyframe } from 
 
 gsap.registerPlugin(ScrollTrigger);
 
-// Defined the accurate types right where they are needed
 interface DialogueLine {
   character: string;
   line: string;
@@ -24,7 +23,6 @@ interface QwenScene {
 export function ScriptStudio() {
   const rootRef = useRef<HTMLDivElement | null>(null);
   
-  // FIXED: Initialized as empty string to prevent the textarea from flickering between undefined/controlled states
   const [prompt, setPrompt] = useState<string>('');
   const [scenes, setScenes] = useState<QwenScene[]>([]);
   const [keyframes, setKeyframes] = useState<Keyframe[]>([]);
@@ -61,7 +59,6 @@ export function ScriptStudio() {
 
   const formatted = useMemo(() => formatScenes(scenes), [scenes]);
 
-  // Update editable script when formatted changes
   useLayoutEffect(() => {
     setEditableScript(formatted);
   }, [formatted]);
@@ -96,7 +93,12 @@ export function ScriptStudio() {
   };
 
   const onGenerateKeyframes = async () => {
-    if (!runId || scenes.length === 0) {
+    if (!runId) {
+      setError('Run ID is missing. Please generate a script first to obtain a run ID for keyframe generation.');
+      return;
+    }
+
+    if (!runId && scenes.length === 0 && !prompt.trim()) {
       setError('Generate a script first.');
       return;
     }
@@ -175,7 +177,7 @@ export function ScriptStudio() {
             <Wand2 className="h-4 w-4 text-neon-purple" />
             {loading ? 'Generating…' : 'Generate Script'}
           </MagneticButton>
-          <MagneticButton glow="blue" disabled={frameLoading || scenes.length === 0} onClick={onGenerateKeyframes} className={clsx(frameLoading && 'opacity-70')}>
+          <MagneticButton glow="blue" disabled={frameLoading && scenes.length === 0 && !prompt.trim()} onClick={onGenerateKeyframes} className={clsx(frameLoading && 'opacity-70')}>
             <Video className="h-4 w-4 text-neon-blue" />
             {frameLoading ? 'Rendering…' : 'Generate Keyframes'}
           </MagneticButton>
@@ -253,8 +255,8 @@ export function ScriptStudio() {
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {keyframes.map((kf) => (
                   <div key={kf.scene_number} className="group relative overflow-hidden rounded-2xl bg-white/6 ring-1 ring-white/10">
-                    {kf.imageUrl ? (
-                      <img src={kf.imageUrl} alt={`Scene ${kf.scene_number}`} className="aspect-[4/5] w-full object-cover" />
+                    {kf.videoUrl ? (
+                      <img src={kf.videoUrl} alt={`Scene ${kf.scene_number}`} className="aspect-[4/5] w-full object-cover" />
                     ) : (
                       <div className="aspect-[4/5] bg-gradient-to-br from-red-500/20 via-purple-500/10 to-white/5 flex items-center justify-center p-3 text-center text-[11px] text-text-muted">
                         {kf.error ?? 'Generation failed'}
