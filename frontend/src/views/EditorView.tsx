@@ -4,6 +4,8 @@ import clsx from 'clsx';
 import { Captions, Film, Scissors, Volume2 } from 'lucide-react';
 import { MagneticButton } from '../components/ui/MagneticButton';
 
+const base_url = import.meta.env.VITE_API_URL
+
 type Clip = { id: string; label: string; start: number; end: number; color: string };
 
 const clips: Clip[] = [
@@ -32,16 +34,16 @@ export function EditorView() {
         const runId = location.pathname.split('/editor/')[1];
         if (!runId) return;
 
-        const response = await fetch(`/api/video-jobs/${encodeURIComponent(runId)}`);
+        const response = await fetch(`${base_url}/api/video-jobs/${encodeURIComponent(runId)}`);
 
         if(!response.ok) {
           console.log('EditorView successfully fetched video jobs for runId:', runId);
         }
-        console.log('EditorView loaded with runId:', runId);
+        console.log(await response.json());
       } catch (err) {
         console.error('Error occurred while loading EditorView:', err);
       }
-    })()
+    })();
   }, []);
 
   useLayoutEffect(() => {

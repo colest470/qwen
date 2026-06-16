@@ -7,13 +7,25 @@ export type GenerateScriptRequest = {
   sessionId?: string;
 };
 
+// export type Keyframe = {
+//   scene_number: number;
+//   status: 'done' | 'error' | 'skipped';
+//   videoUrl?: string;
+//   visual_description?: string;
+//   prompt?: string;
+//   error?: string;
+// };
+
+// {
+//     "videoUrl": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+//     "runId": "rt2QZmQ-Aa",
+//     "orig_prompt": "A miniature city built from cardboard and bottle caps comes to life at night. A cardboard train slowly passes through, with small lights dotting the scene and illuminating the way ahead."
+// }
+
 export type Keyframe = {
-  scene_number: number;
-  status: 'done' | 'error' | 'skipped';
+  runId: number;
   videoUrl?: string;
-  visual_description?: string;
-  prompt?: string;
-  error?: string;
+  orig_prompt?: string;
 };
 
 export type VideoJob = {

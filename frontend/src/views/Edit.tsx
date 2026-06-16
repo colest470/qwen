@@ -59,6 +59,8 @@ export function Editor() {
     setError(null);
     try {
       const response = await fetch(`${apiBase}/api/video-jobs/all`);
+
+      console.log(response);
       if (!response.ok) {
         throw new Error(`Failed to fetch video jobs: ${response.statusText}`);
       }
