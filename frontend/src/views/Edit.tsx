@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Play, Pause, Edit3, Film, Calendar, Clock, Hash, AlertCircle } from "lucide-react";
-import clsx from "clsx";
+import { Play, Pause, Edit3, Film, Calendar, AlertCircle } from "lucide-react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { MagneticButton } from "../components/ui/MagneticButton";
@@ -12,9 +11,9 @@ const apiBase = import.meta.env.VITE_API_URL || '';
 
 interface VideoJob {
   id: number;
-  run_id: string;
+  runId: string;
   url: string;
-  created_at?: string;
+  createdAt?: string;
   status?: string;
   prompt?: string;
   duration?: number;
@@ -74,10 +73,6 @@ export function Editor() {
     }
   };
 
-  const handleEdit = (videoId: number) => {
-    navigate(`/editor/${videoId}`);
-  };
-
   const handlePlayPause = (videoId: number, event: React.MouseEvent) => {
     event.stopPropagation();
     setPlayingVideoId(playingVideoId === videoId ? null : videoId);
@@ -92,11 +87,29 @@ export function Editor() {
     });
   };
 
-  const formatDuration = (seconds?: number) => {
-    if (!seconds) return '--:--';
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
+  // Helper function to get embed URL from YouTube URL
+  const getYouTubeEmbedUrl = (url: string) => {
+    if (!url) return null;
+    
+    // Handle various YouTube URL formats
+    const patterns = [
+      /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([^&\n?#]+)/,
+      /youtube\.com\/shorts\/([^&\n?#]+)/
+    ];
+    
+    for (const pattern of patterns) {
+      const match = url.match(pattern);
+      if (match && match[1]) {
+        return `https://www.youtube.com/embed/${match[1]}`;
+      }
+    }
+    
+    // If it's already an embed URL, return as is
+    if (url.includes('/embed/')) {
+      return url;
+    }
+    
+    return null;
   };
 
   return (
@@ -155,91 +168,83 @@ export function Editor() {
           </div>
         ) : (
           <div className="videos-grid grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {videos.map((video) => (
-              <div
-                key={video.id}
-                className="video-card group relative overflow-hidden rounded-2xl bg-white/5 ring-1 ring-white/10 transition-all duration-300 hover:scale-[1.02] hover:bg-white/10 hover:shadow-2xl"
-                onMouseEnter={() => setHoveredVideoId(video.id)}
-                onMouseLeave={() => setHoveredVideoId(null)}
-              >
-                {/* Video Thumbnail/Player */}
-                <div className="relative aspect-video overflow-hidden bg-black/50">
-                  {video.url ? (
-                    <>
-                      <video
-                        src={video.url}
-                        className="h-full w-full object-cover"
-                        poster={video.url?.replace(/\.mp4$/, '.jpg')}
-                        playsInline
-                        loop={playingVideoId === video.id}
-                        autoPlay={playingVideoId === video.id}
-                      />
-                      {/* Play/Pause Overlay */}
-                      <button
-                        onClick={(e) => handlePlayPause(video.id, e)}
-                        className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100"
-                      >
-                        <div className="rounded-full bg-white/20 p-4 backdrop-blur-md transition-transform hover:scale-110">
-                          {playingVideoId === video.id ? (
-                            <Pause className="h-8 w-8 text-white" />
-                          ) : (
-                            <Play className="h-8 w-8 text-white" />
-                          )}
-                        </div>
-                      </button>
-                    </>
-                  ) : (
-                    <div className="flex h-full items-center justify-center bg-gradient-to-br from-purple-500/20 to-blue-500/20">
-                      <Film className="h-12 w-12 text-text-muted" />
-                    </div>
-                  )}
-                </div>
-
-                {/* Video Info */}
-                <div className="p-4">
-                  <div className="mb-3 flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-xs text-text-muted">
-                      <Hash className="h-3 w-3" />
-                      <span className="font-mono">#{video.id}</span>
-                    </div>
-                    <div className="flex items-center gap-1 text-xs text-text-muted">
-                      <Clock className="h-3 w-3" />
-                      <span>{formatDuration(video.duration)}</span>
-                    </div>
-                  </div>
-
-                  <h3 className="mb-2 line-clamp-2 text-sm font-medium text-text-primary">
-                    {video.prompt || `Video ${video.id}`}
-                  </h3>
-
-                  <div className="mb-4 flex items-center gap-2 text-xs text-text-muted">
-                    <Calendar className="h-3 w-3" />
-                    <span>{formatDate(video.created_at)}</span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <MagneticButton
-                      glow="purple"
-                      onClick={() => handleEdit(video.id)}
-                      className="flex-1"
-                    >
-                      <Edit3 className="h-4 w-4" />
-                      Edit Video
-                    </MagneticButton>
-                    {video.run_id && (
-                      <div className="rounded-lg bg-white/5 px-2 py-1.5 text-[10px] font-mono text-text-muted">
-                        {video.run_id.slice(0, 8)}
+            {videos.map((video) => {
+              const embedUrl = getYouTubeEmbedUrl("https://youtu.be/jNQXAC9IVRw?si=kXC0B4wHl1C-L79w");
+              
+              return (
+                <div
+                  key={video.id}
+                  className="video-card group relative overflow-hidden rounded-2xl bg-white/5 ring-1 ring-white/10 transition-all duration-300 hover:scale-[1.02] hover:bg-white/10 hover:shadow-2xl"
+                  onMouseEnter={() => setHoveredVideoId(video.id)}
+                  onMouseLeave={() => setHoveredVideoId(null)}
+                >
+                  {/* Video Thumbnail/Player */}
+                  <div className="relative aspect-video overflow-hidden bg-black/50">
+                    {embedUrl ? (
+                      <>
+                        <iframe
+                          src={embedUrl}
+                          className="h-full w-full"
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowFullScreen
+                          title={video.prompt || `Video ${video.id}`}
+                        />
+                        {/* Play/Pause Overlay */}
+                        <button
+                          onClick={(e) => handlePlayPause(video.id, e)}
+                          className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100"
+                        >
+                          <div className="rounded-full bg-white/20 p-4 backdrop-blur-md transition-transform hover:scale-110">
+                            {playingVideoId === video.id ? (
+                              <Pause className="h-8 w-8 text-white" />
+                            ) : (
+                              <Play className="h-8 w-8 text-white" />
+                            )}
+                          </div>
+                        </button>
+                      </>
+                    ) : (
+                      <div className="flex h-full items-center justify-center bg-gradient-to-br from-purple-500/20 to-blue-500/20">
+                        <Film className="h-12 w-12 text-text-muted" />
                       </div>
                     )}
                   </div>
-                </div>
 
-                {/* Hover Glow Effect */}
-                {hoveredVideoId === video.id && (
-                  <div className="absolute inset-0 -z-10 bg-gradient-to-r from-neon-purple/20 to-neon-blue/20 opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
-                )}
-              </div>
-            ))}
+                  {/* Video Info */}
+                  <div className="p-4">
+                    <h3 className="mb-2 line-clamp-2 text-sm font-medium text-text-primary">
+                      {video.prompt || `Video ${video.id}`}
+                    </h3>
+
+                    <div className="mb-4 flex items-center gap-2 text-xs text-text-muted">
+                      <Calendar className="h-3 w-3" />
+                      <span>{formatDate(video.createdAt)}</span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <MagneticButton
+                        glow="purple"
+                        onClick={() => navigate(video.runId)}
+                        className="flex-1"
+                      >
+                        <Edit3 className="h-4 w-4" />
+                        Edit Video
+                      </MagneticButton>
+                      {video.runId && (
+                        <div className="rounded-lg bg-white/5 px-2 py-1.5 text-[10px] font-mono text-text-muted">
+                          {video.runId.slice(0, 8)}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Hover Glow Effect */}
+                  {hoveredVideoId === video.id && (
+                    <div className="absolute inset-0 -z-10 bg-gradient-to-r from-neon-purple/20 to-neon-blue/20 opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

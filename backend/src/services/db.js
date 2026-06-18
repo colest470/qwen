@@ -131,12 +131,19 @@ export async function getVideoById(runId) {
   const row = await d.get(`SELECT * FROM media WHERE run_id = ?`, runId);
   if (!row) return null;
 
-    return {
+  const description = await db.get(`SELECT prompt FROM runs WHERE run_id = ?`, runId);
+
+  if (!description) {
+    throw new Error("Error getting video description");
+  }
+
+  return {
     id: row.id,
     runId: row.run_id,
     type: row.type,
     url: row.url,
-    }
+    description: description.prompt,
+  }
 }
 
 export async function getVideos() {

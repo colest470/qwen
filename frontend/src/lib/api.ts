@@ -161,3 +161,32 @@ export async function compileDrama(body: { runId: string }) {
   if (!res.ok) throw new Error(`compile-drama failed: ${res.status}`);
   return (await res.json()) as { runId: string; assetUrl: string };
 }
+
+// Models API
+export type VideoModel = {
+  id: string;
+  name: string;
+  use: string;
+  outputAudio: boolean;
+  maxResolution: string[];
+  maxDurationSeconds: number;
+};
+
+export async function getModels() {
+  const res = await fetch(`${API_URL}/api/models`);
+  if (!res.ok) throw new Error(`models fetch failed: ${res.status}`);
+  return (await res.json()) as { success: true; data: VideoModel[] };
+}
+
+export async function generateModelJob(body: { modelId: string; payload?: any }) {
+  const res = await fetch(`${API_URL}/api/models/generate`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error((err as { message?: string }).message ?? `generate model job failed: ${res.status}`);
+  }
+  return (await res.json()) as { success: true; data: { jobId: string; modelId: string } };
+}

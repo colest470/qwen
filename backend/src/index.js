@@ -9,6 +9,7 @@ import { videoRouter } from './routes/generateVideo.js';
 // import { pipelineRouter } from './routes/videoPipeline.js';
 import { compileRouter } from './routes/compileDrama.js';
 import getVideosRouter from './routes/getVideos.js';
+import modelsRouter from './routes/videoModels.js';
 
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3001;
 const frontendurl = process.env.FRONTEND_URL;
@@ -25,7 +26,7 @@ app.use(cors({
   exposedHeaders: ['Content-Range', 'Accept-Ranges'], 
 }));
 
-//app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '10mb' }));
 // app.use(morgan('dev'));
 
 app.use("/", (req, res, next) => console.log(`${req.method} ${req.url}`) || next());
@@ -39,7 +40,7 @@ app.use('/api', keyframesRouter);
 app.use('/api', videoRouter);
 // app.use('/api', pipelineRouter);
 app.use('/api', compileRouter)
-
+app.use('/api', modelsRouter);
 app.listen(PORT, () => {
     console.log(`Backend listening on http://localhost:${PORT}`);
 });
