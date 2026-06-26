@@ -1,10 +1,16 @@
-import { useLayoutEffect, useMemo, useRef, useState, useEffect } from 'react';
+import { useLayoutEffect, useRef, useState, useEffect } from 'react';
 import gsap from 'gsap';
 import clsx from 'clsx';
-import { Captions, Film, Scissors, Volume2, Play, Pause, SkipForward, SkipBack } from 'lucide-react';
+import { Captions, Film, Scissors, Play, Pause, SkipForward, SkipBack } from 'lucide-react';
 import { getModels, generateModelJob, VideoModel } from '../lib/api';
 import { MagneticButton } from '../components/ui/MagneticButton';
 import Hls from 'hls.js';
+import { useNavigate } from 'react-router-dom';
+
+interface editBody {
+  prompt: string,
+  ref_images_url: string[] | undefined,
+}
 
 const base_url = import.meta.env.VITE_API_URL
 
@@ -30,6 +36,10 @@ export function EditorView() {
   const [models, setModels] = useState<VideoModel[] | null>(null);
   const [selectedModel, setSelectedModel] = useState<string | null>(null);
   const [jobId, setJobId] = useState<string | null>(null);
+  const [prompt, setPrompt] = useState<string | null>(null);
+  const [imageReference, setImageReference] = useState<string | null>(null);
+
+  const navigate = useNavigate();
 
   // Fetch video data
   useEffect(() => {
@@ -51,7 +61,6 @@ export function EditorView() {
         const data = await response.json();
         setVideoData(data);
         
-        // If we have a duration from the data, use it
         if (data.duration) {
           setDuration(data.duration);
         }
@@ -167,6 +176,41 @@ export function EditorView() {
     }, rootRef);
     return () => ctx.revert();
   }, []);
+
+  async function editVideo() {
+    try {
+      const runId = location.pathname.split('/editor/')[1];
+        if (!runId) {
+          setError('No video ID provided');
+          setLoading(false);
+          return;
+        }
+
+        let referenceImageUrl = imageReference?.split(" ");
+        let editDetails: any;
+
+        editDetails.ref_images_url = referenceImageUrl;
+        editDetails.prompt = prompt
+
+      const response = await fetch(`${base_url}/video-jobs/edit/${encodeURIComponent(runId)}`, {
+        method: "POST",
+        headers: {
+          "Content-type": "application/json"
+        },
+        body: JSON.stringify(editDetails)
+      });
+
+      if(!response.ok) {
+        throw new Error("Error editing video");
+      }
+
+      const data = await response.json();
+
+      navigate(`editor/${data.output.task_id}`);
+    } catch (error) {
+      console.error("Error editing video: ", error);
+    }
+  }
 
   const togglePlay = () => {
     if (!videoRef.current) return;
@@ -398,6 +442,10 @@ export function EditorView() {
                       <option key={m.id} value={m.id}>{m.name} — {m.use}</option>
                     ))}
                   </select>
+
+                  <input onChange={(e) => setPrompt(e.target.value)} placeholder='Prompt'>
+                  <input onChange={(e) => setImageReference(e.target.value)} placeholder='Reference image (url) and space separated'></input>
+                  </input>
                   <button
                     onClick={async () => {
                       if (!selectedModel) return;
@@ -419,15 +467,22 @@ export function EditorView() {
                           return;
                         }
 
+                        if (!prompt) {
+                          alert("Prompt should not be null!");
+                          return;
+                        }
+
                         const parameters = { resolution: model?.maxResolution?.[0] ?? '720P' };
                         const payload = {
-                          prompt: videoData.description || videoData.prompt || 'Edit the video as requested',
+                          prompt: prompt || videoData.description || videoData.prompt || 'Edit the video as requested',
                           media,
                           parameters,
                         };
 
-                        const res = await generateModelJob({ modelId: selectedModel, payload });
-                        setJobId(res.data.jobId);
+                        //const res = await generateModelJob({ modelId: selectedModel, payload });
+                        //setJobId(res.data.jobId);
+
+                        editVideo();
                       } catch (err) {
                         console.error('Generate model job failed', err);
                         alert('Failed to start job');

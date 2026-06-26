@@ -51,6 +51,15 @@ export async function initDb() {
     );
   `)
 
+  await db.run(`
+    CREATE TABLE IF NOT EXISTS edits (
+      run_id TEXT NOT NULL,
+      from_runID TEXT NOT NULL,
+      url TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+  `);
+
   return db;
 }
 
@@ -145,6 +154,7 @@ export async function getVideoById(runId) {
     description: description.prompt,
   }
 }
+
 
 export async function getVideos() {
   const d = getDb();
