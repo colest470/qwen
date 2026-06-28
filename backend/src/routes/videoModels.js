@@ -1,52 +1,114 @@
 import { Router } from "express";
-import { exec } from "child_process";
 import "dotenv/config";
 import { addMedia } from "../services/db.js";
+import videoModels from "../config/models.js";
 
 const editVideoRoutes = Router();
 
 const DASHCOPE_ID = process.env.QWEN_WORKSPACE_ID
 const DASHSCOPE_API_KEY = process.env.QWEN_API_KEY;
 
-editVideoRoutes.post("/video-jobs/edit/:id", async (req, res) => {
-  let response;
-  try {
-    const body = JSON.parse(req.body);
-    exec(
-      `'curl --location 'https://dashscope-intl.aliyuncs.com/api/v1/services/aigc/video-generation/video-synthesis' \
---header 'X-DashScope-Async: enable' \
---header "Authorization: Bearer ${DASHSCOPE_API_KEY}" \
---header 'Content-Type: application/json' \
---data '{
-  "model": "wan2.1-vace-plus",
-  "input": {
-    "function": "image_reference",
-    "prompt": '${body.prompt}',
-    "ref_images_url": [
-      "http://wanx.alicdn.com/material/20250318/image_reference_2_5_16.png",
-      "http://wanx.alicdn.com/material/20250318/image_reference_1_5_16.png"
-    ]
-  },
-  "parameters": {
-    "prompt_extend": true,
-    "obj_or_bg": ["obj","bg"],
-    "size": "1280*720"
-  }
-}'`,
-      async (error, stdout, stderr) => {
-        if (error || stderr) {
-            throw new Error("Error editing video")
-        }
-        response = stdout;
-        let data = await response.json();
+editVideoRoutes.get('/models', (_req, res) => {
+  res.json({ success: true, data: videoModels });
+});
 
-        fetchVideo(response.output.task_id, response.output.task_id);
+function chooseEditModel(body) {
+  const prompt = String(body.prompt || '').toLowerCase();
+  if (body.model) return body.model;
+  if (/(video edit|edit video|videoedit)/.test(prompt)) return 'wan2.7-videoedit';
+  if (/(image reference|reference image|ref image|image.*reference)/.test(prompt) || (Array.isArray(body.ref_images_url) && body.ref_images_url.length > 0)) {
+    return 'wan2.1-vace-plus';
+  }
+  if (/(reference video|r2v)/.test(prompt) || (Array.isArray(body.media) && body.media.some((m) => m.type === 'reference_video'))) {
+    return 'wan2.7-r2v';
+  }
+  if (/(image.*video|video.*image|image to video|i2v)/.test(prompt) || (Array.isArray(body.media) && body.media.some((m) => m.type === 'first_frame'))) {
+    return 'wan2.7-i2v';
+  }
+  return 'wan2.7-videoedit';
+}
+
+function buildEditRequest(body) {
+  const model = chooseEditModel(body);
+  const input = { prompt: body.prompt || '' };
+  const parameters = {
+    prompt_extend: true,
+    watermark: true,
+  };
+
+  switch (model) {
+    case 'wan2.7-videoedit':
+      if (!Array.isArray(body.media) || body.media.length === 0) {
+        throw new Error('media is required for wan2.7-videoedit');
+      }
+      input.media = body.media;
+      break;
+    case 'wan2.1-vace-plus':
+      if (!Array.isArray(body.ref_images_url) || body.ref_images_url.length === 0) {
+        throw new Error('ref_images_url is required for wan2.1-vace-plus');
+      }
+      input.function = 'image_reference';
+      input.ref_images_url = body.ref_images_url;
+      parameters.obj_or_bg = body.obj_or_bg || ['obj', 'bg'];
+      parameters.size = body.size || '1280*720';
+      break;
+    case 'wan2.7-i2v':
+      if (!Array.isArray(body.media) || body.media.length === 0) {
+        throw new Error('media is required for wan2.7-i2v');
+      }
+      input.media = body.media;
+      parameters.resolution = body.parameters?.resolution || '720P';
+      break;
+    case 'wan2.7-r2v':
+      if (!Array.isArray(body.media) || !body.media.some((m) => m.type === 'reference_video')) {
+        throw new Error('reference_video media is required for wan2.7-r2v');
+      }
+      input.media = body.media;
+      parameters.resolution = body.parameters?.resolution || '720P';
+      break;
+    default:
+      if (Array.isArray(body.media) && body.media.length > 0) {
+        input.media = body.media;
+      }
+      break;
+  }
+
+  return { model, input, parameters };
+}
+
+editVideoRoutes.post('/video-jobs/edit/:id', async (req, res) => {
+  try {
+    const runId = req.params.id;
+    const body = req.body;
+    const requestBody = buildEditRequest(body);
+
+    const dashscopeUrl = 'https://dashscope-intl.aliyuncs.com/api/v1/services/aigc/video-generation/video-synthesis';
+    const apiResponse = await fetch(dashscopeUrl, {
+      method: 'POST',
+      headers: {
+        'X-DashScope-Async': 'enable',
+        Authorization: `Bearer ${DASHSCOPE_API_KEY}`,
+        'Content-Type': 'application/json',
       },
-    );
+      body: JSON.stringify(requestBody),
+    });
+
+    const data = await apiResponse.json();
+    if (!apiResponse.ok) {
+      return res.status(502).json({ error: 'Dashscope API request failed', details: data });
+    }
+
+    if (data?.output?.video_url) {
+      addMedia(runId, 'video', data.output.video_url, `${runId}.mp4`);
+    }
+
+    return res.json(data);
   } catch (error) {
-    console.error("Error editing video: ", error);
+    console.error('Error editing video: ', error);
+    return res.status(500).json({ error: error instanceof Error ? error.message : 'Error editing video' });
   }
 });
+
 
 // let returnStatement = {
 //         "request_id": "<string>",

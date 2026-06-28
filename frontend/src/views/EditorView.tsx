@@ -1,18 +1,16 @@
 import { useLayoutEffect, useRef, useState, useEffect } from 'react';
 import gsap from 'gsap';
 import clsx from 'clsx';
-import { Captions, Film, Scissors, Play, Pause, SkipForward, SkipBack } from 'lucide-react';
-import { getModels, generateModelJob, VideoModel } from '../lib/api';
+import { 
+  Captions, Film, Scissors, Play, Pause, SkipForward, SkipBack, 
+  Plus, X, Image, Video, Music, Wand2, ArrowRight 
+} from 'lucide-react';
+import { getModels, VideoModel } from '../lib/api';
 import { MagneticButton } from '../components/ui/MagneticButton';
 import Hls from 'hls.js';
 import { useNavigate } from 'react-router-dom';
 
-interface editBody {
-  prompt: string,
-  ref_images_url: string[] | undefined,
-}
-
-const base_url = import.meta.env.VITE_API_URL
+const base_url = import.meta.env.VITE_API_URL;
 
 type Clip = { id: string; label: string; start: number; end: number; color: string };
 
@@ -22,6 +20,14 @@ const clips: Clip[] = [
   { id: 'c3', label: 'SCN 03', start: 13, end: 21, color: 'bg-neon-pink/30' },
   { id: 'c4', label: 'SCN 04', start: 21, end: 28, color: 'bg-neon-green/25' },
 ];
+
+interface ReferenceLink {
+  id: string;
+  url: string;
+  type: 'image' | 'video' | 'audio';
+  label?: string;
+  role?: 'first_frame' | 'last_frame' | 'reference_video' | 'reference_image' | 'video';
+}
 
 export function EditorView() {
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -35,9 +41,23 @@ export function EditorView() {
   const [error, setError] = useState<string | null>(null);
   const [models, setModels] = useState<VideoModel[] | null>(null);
   const [selectedModel, setSelectedModel] = useState<string | null>(null);
-  const [jobId, setJobId] = useState<string | null>(null);
   const [prompt, setPrompt] = useState<string | null>(null);
-  const [imageReference, setImageReference] = useState<string | null>(null);
+  const [manualModelSelection, setManualModelSelection] = useState(false);
+  
+  // Model-specific parameters
+  const [resolution, setResolution] = useState<string>('720P');
+  const [ratio, setRatio] = useState<string>('16:9');
+  const [videoDuration, setVideoDuration] = useState<number>(5);
+  const [mode, setMode] = useState<string>('wan-std');
+  const [watermark, setWatermark] = useState<boolean>(true);
+  const [promptExtend, setPromptExtend] = useState<boolean>(true);
+  
+  // Reference links state
+  const [referenceLinks, setReferenceLinks] = useState<ReferenceLink[]>([]);
+  const [linkInput, setLinkInput] = useState<string>('');
+  const [linkType, setLinkType] = useState<'image' | 'video' | 'audio'>('image');
+  const [linkLabel, setLinkLabel] = useState<string>('');
+  const [linkRole, setLinkRole] = useState<string>('reference_image');
 
   const navigate = useNavigate();
 
@@ -64,6 +84,10 @@ export function EditorView() {
         if (data.duration) {
           setDuration(data.duration);
         }
+
+        if (data.referenceLinks) {
+          setReferenceLinks(data.referenceLinks);
+        }
       } catch (err) {
         console.error('Error occurred while loading EditorView:', err);
         setError(err instanceof Error ? err.message : 'Failed to load video');
@@ -72,7 +96,6 @@ export function EditorView() {
       }
     })();
 
-    // fetch available models for generation
     (async () => {
       try {
         const res = await getModels();
@@ -84,6 +107,43 @@ export function EditorView() {
     })();
   }, []);
 
+  useEffect(() => {
+    if (!models?.length) return;
+
+    const description = (prompt || videoData?.description || '').trim();
+    const candidate = guessModelForDescription(description);
+    if (candidate && !manualModelSelection && candidate !== selectedModel) {
+      setSelectedModel(candidate);
+    } else if (!selectedModel && models.length > 0) {
+      setSelectedModel(models[0].id);
+    }
+  }, [prompt, videoData?.description, models, manualModelSelection]);
+
+  function guessModelForDescription(description: string) {
+    const text = description.toLowerCase();
+    if (!text) return undefined;
+
+    if (/(animate.*move|animate-move)/.test(text)) {
+      return models?.find((m) => m.id.includes('animate-move'))?.id;
+    }
+    if (/(animate.*mix|animate-mix)/.test(text)) {
+      return models?.find((m) => m.id.includes('animate-mix'))?.id;
+    }
+    if (/(video edit|edit video|videoedit)/.test(text)) {
+      return models?.find((m) => m.id.includes('videoedit') || m.use.toLowerCase().includes('edit'))?.id;
+    }
+    if (/(reference video|r2v)/.test(text)) {
+      return models?.find((m) => m.id.includes('r2v'))?.id;
+    }
+    if (/(image.*video|video.*image|image to video|i2v)/.test(text)) {
+      return models?.find((m) => m.id.includes('-i2v') || m.use.toLowerCase().includes('image-to-video'))?.id;
+    }
+    if (/(text.*video|t2v)/.test(text)) {
+      return models?.find((m) => m.id.includes('-t2v') || m.use.toLowerCase().includes('text-to-video'))?.id;
+    }
+    return undefined;
+  }
+
   // Initialize HLS player
   useEffect(() => {
     if (!videoData?.url || !videoRef.current) return;
@@ -91,7 +151,6 @@ export function EditorView() {
     const video = videoRef.current;
     let hls: Hls | null = null;
 
-    // Check if the URL is an HLS stream
     if (videoData.url.includes('.m3u8') || videoData.url.includes('m3u8')) {
       if (Hls.isSupported()) {
         hls = new Hls({
@@ -105,11 +164,9 @@ export function EditorView() {
           setDuration(video.duration || 28);
         });
       } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-        // For Safari
         video.src = videoData.url;
       }
     } else {
-      // Regular video URL
       video.src = videoData.url;
     }
 
@@ -177,38 +234,244 @@ export function EditorView() {
     return () => ctx.revert();
   }, []);
 
+  // Add reference link
+  const addReferenceLink = () => {
+    if (!linkInput.trim()) {
+      alert('Please enter a valid URL');
+      return;
+    }
+
+    try {
+      new URL(linkInput);
+    } catch {
+      alert('Please enter a valid URL (include http:// or https://)');
+      return;
+    }
+
+    const newLink: ReferenceLink = {
+      id: `ref-${Date.now()}`,
+      url: linkInput.trim(),
+      type: linkType,
+      label: linkLabel.trim() || undefined,
+      role: linkRole,
+    };
+
+    setReferenceLinks([...referenceLinks, newLink]);
+    setLinkInput('');
+    setLinkLabel('');
+  };
+
+  // Remove reference link
+  const removeReferenceLink = (id: string) => {
+    setReferenceLinks(referenceLinks.filter(link => link.id !== id));
+  };
+
+  // Build request body based on model type
+  const buildRequestBody = () => {
+    if (!selectedModel) return null;
+
+    const baseBody: any = {
+      model: selectedModel,
+      prompt: prompt?.trim() || videoData?.description || videoData?.prompt || '',
+    };
+
+    // Helper to get links by type
+    const getLinksByType = (type: string) => 
+      referenceLinks.filter(link => link.type === type);
+
+    const imageLinks = getLinksByType('image');
+    const videoLinks = getLinksByType('video');
+    const audioLinks = getLinksByType('audio');
+
+    // Model-specific request building
+    if (selectedModel.includes('t2v')) {
+      // Text to Video
+      baseBody.parameters = {
+        resolution: resolution,
+        ratio: ratio,
+        duration: videoDuration,
+        prompt_extend: promptExtend,
+      };
+    } 
+    else if (selectedModel.includes('i2v')) {
+      // Image to Video
+      const firstFrame = imageLinks.find(l => l.role === 'first_frame') || imageLinks[0];
+      const lastFrame = imageLinks.find(l => l.role === 'last_frame');
+      
+      const media: any[] = [];
+      
+      if (firstFrame) {
+        const mediaItem: any = {
+          type: 'first_frame',
+          url: firstFrame.url,
+        };
+        if (audioLinks.length > 0) {
+          mediaItem.audio_url = audioLinks[0].url;
+        }
+        media.push(mediaItem);
+      }
+      
+      if (lastFrame) {
+        media.push({
+          type: 'last_frame',
+          url: lastFrame.url,
+        });
+      }
+      
+      if (media.length > 0) {
+        baseBody.input = { media };
+      } else if (videoData?.url) {
+        // Use current video as first frame if no image links
+        baseBody.input = {
+          media: [{
+            type: 'first_frame',
+            url: videoData.url,
+          }],
+        };
+      }
+      
+      baseBody.parameters = {
+        resolution: resolution,
+        duration: videoDuration,
+        prompt_extend: promptExtend,
+        watermark: watermark,
+      };
+    }
+    else if (selectedModel.includes('r2v')) {
+      // Reference Video to Video
+      const media: any[] = [];
+      
+      // Add reference images
+      imageLinks.forEach(link => {
+        media.push({
+          type: 'reference_image',
+          url: link.url,
+        });
+      });
+      
+      // Add reference videos
+      videoLinks.forEach(link => {
+        media.push({
+          type: 'reference_video',
+          url: link.url,
+        });
+      });
+      
+      // If no links, use current video as reference
+      if (media.length === 0 && videoData?.url) {
+        media.push({
+          type: 'reference_video',
+          url: videoData.url,
+        });
+      }
+      
+      baseBody.input = { media };
+      baseBody.parameters = {
+        resolution: resolution,
+        ratio: ratio,
+        duration: videoDuration,
+        prompt_extend: promptExtend,
+        watermark: watermark,
+      };
+    }
+    else if (selectedModel.includes('videoedit')) {
+      // Video Editing
+      const media: any[] = [];
+      
+      // Add current video
+      if (videoData?.url) {
+        media.push({
+          type: 'video',
+          url: videoData.url,
+        });
+      }
+      
+      // Add reference images
+      imageLinks.forEach(link => {
+        media.push({
+          type: 'reference_image',
+          url: link.url,
+        });
+      });
+      
+      // Add reference videos
+      videoLinks.forEach(link => {
+        media.push({
+          type: 'video',
+          url: link.url,
+        });
+      });
+      
+      baseBody.input = { media };
+      baseBody.parameters = {
+        resolution: resolution,
+        prompt_extend: promptExtend,
+        watermark: watermark,
+      };
+    }
+    else if (selectedModel.includes('animate-move') || selectedModel.includes('animate-mix')) {
+      // Image to Animation (Animate Move/Mix)
+      const imageLink = imageLinks.find(l => l.role === 'first_frame') || imageLinks[0];
+      const videoLink = videoLinks.find(l => l.role === 'reference_video') || videoLinks[0];
+      
+      if (imageLink) {
+        baseBody.input = {
+          image_url: imageLink.url,
+        };
+      } else if (videoData?.url) {
+        baseBody.input = {
+          image_url: videoData.url,
+        };
+      }
+      
+      if (videoLink) {
+        baseBody.input.video_url = videoLink.url;
+      }
+      
+      baseBody.input.watermark = watermark;
+      baseBody.parameters = {
+        mode: mode,
+      };
+    }
+
+    return baseBody;
+  };
+
   async function editVideo() {
     try {
       const runId = location.pathname.split('/editor/')[1];
-        if (!runId) {
-          setError('No video ID provided');
-          setLoading(false);
-          return;
-        }
+      if (!runId) {
+        setError('No video ID provided');
+        return;
+      }
 
-        let referenceImageUrl = imageReference?.split(" ");
-        let editDetails: any;
+      const requestBody = buildRequestBody();
+      if (!requestBody) {
+        setError('Failed to build request');
+        return;
+      }
 
-        editDetails.ref_images_url = referenceImageUrl;
-        editDetails.prompt = prompt
+      // Add reference links for context
+      requestBody.referenceLinks = referenceLinks;
 
-      const response = await fetch(`${base_url}/video-jobs/edit/${encodeURIComponent(runId)}`, {
-        method: "POST",
+      const response = await fetch(`${base_url}/api/video-jobs/edit/${encodeURIComponent(runId)}`, {
+        method: 'POST',
         headers: {
-          "Content-type": "application/json"
+          'Content-Type': 'application/json',
         },
-        body: JSON.stringify(editDetails)
+        body: JSON.stringify(requestBody),
       });
 
-      if(!response.ok) {
-        throw new Error("Error editing video");
+      if (!response.ok) {
+        const errorJson = await response.json().catch(() => null);
+        throw new Error(errorJson?.error || 'Error editing video');
       }
 
       const data = await response.json();
-
-      navigate(`editor/${data.output.task_id}`);
+      navigate(`/editor/${data.output?.task_id || data.output?.request_id || runId}`);
     } catch (error) {
-      console.error("Error editing video: ", error);
+      console.error('Error editing video: ', error);
+      setError(error instanceof Error ? error.message : 'Failed to edit video');
     }
   }
 
@@ -248,6 +511,63 @@ export function EditorView() {
   };
 
   const pct = Math.max(0, Math.min(1, t / duration));
+
+  // Get model-specific UI hints
+  const getModelHints = () => {
+    if (!selectedModel) return null;
+    
+    if (selectedModel.includes('t2v')) {
+      return {
+        title: 'Text to Video',
+        description: 'Generate video from text prompt',
+        required: ['Prompt'],
+        optional: ['Resolution', 'Ratio', 'Duration'],
+      };
+    }
+    if (selectedModel.includes('i2v')) {
+      return {
+        title: 'Image to Video',
+        description: 'Generate video from image(s)',
+        required: ['Prompt', 'Image (first frame)'],
+        optional: ['Last frame image', 'Audio', 'Resolution', 'Duration'],
+      };
+    }
+    if (selectedModel.includes('r2v')) {
+      return {
+        title: 'Reference Video to Video',
+        description: 'Generate video using reference images/videos',
+        required: ['Prompt', 'Reference images or videos'],
+        optional: ['Resolution', 'Ratio', 'Duration'],
+      };
+    }
+    if (selectedModel.includes('videoedit')) {
+      return {
+        title: 'Video Editing',
+        description: 'Edit existing video with reference images',
+        required: ['Prompt', 'Video file', 'Reference image'],
+        optional: ['Resolution'],
+      };
+    }
+    if (selectedModel.includes('animate-move')) {
+      return {
+        title: 'Animate Move',
+        description: 'Animate image with motion from video',
+        required: ['Image', 'Video (for motion)'],
+        optional: ['Mode'],
+      };
+    }
+    if (selectedModel.includes('animate-mix')) {
+      return {
+        title: 'Animate Mix',
+        description: 'Mix animation between image and video',
+        required: ['Image', 'Video (for mixing)'],
+        optional: ['Mode'],
+      };
+    }
+    return null;
+  };
+
+  const modelHints = getModelHints();
 
   if (loading) {
     return (
@@ -359,7 +679,7 @@ export function EditorView() {
           </div>
         </div>
 
-        {/* Timeline */}
+        {/* Timeline and Controls */}
         <div className="overflow-hidden rounded-[28px] bg-white/4 ring-1 ring-white/10 shadow-glass backdrop-blur-xl">
           <div className="border-b border-white/10 p-4">
             <div className="text-sm font-semibold text-text-primary">Timeline Editor</div>
@@ -377,16 +697,9 @@ export function EditorView() {
                 className="relative h-16 overflow-hidden rounded-xl bg-white/5 ring-1 ring-white/10 cursor-pointer"
                 onClick={handleSeek}
               >
-                {/* Playhead */}
                 <div className="absolute inset-y-0 w-[2px] bg-neon-blue/90 shadow-glowBlue" style={{ left: `${pct * 100}%` }} />
+                <div className="absolute inset-y-0 left-0 bg-neon-purple/20" style={{ width: `${pct * 100}%` }} />
                 
-                {/* Progress bar background */}
-                <div 
-                  className="absolute inset-y-0 left-0 bg-neon-purple/20" 
-                  style={{ width: `${pct * 100}%` }} 
-                />
-                
-                {/* Clips */}
                 {clips.map((c) => {
                   const left = (c.start / duration) * 100;
                   const width = ((c.end - c.start) / duration) * 100;
@@ -410,93 +723,240 @@ export function EditorView() {
               </div>
             </div>
 
+            {/* Model Info */}
+            {modelHints && (
+              <div className="mt-4 rounded-2xl bg-neon-purple/10 p-4 ring-1 ring-neon-purple/20">
+                <div className="flex items-center gap-2">
+                  <Wand2 className="h-4 w-4 text-neon-purple" />
+                  <span className="text-sm font-medium text-text-primary">{modelHints.title}</span>
+                </div>
+                <p className="mt-1 text-xs text-text-secondary">{modelHints.description}</p>
+                <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                  <span className="text-text-muted">Required:</span>
+                  {modelHints.required.map((req, i) => (
+                    <span key={i} className="rounded bg-red-500/20 px-2 py-0.5 text-red-300">{req}</span>
+                  ))}
+                  {modelHints.optional.length > 0 && (
+                    <>
+                      <span className="text-text-muted ml-2">Optional:</span>
+                      {modelHints.optional.map((opt, i) => (
+                        <span key={i} className="rounded bg-blue-500/20 px-2 py-0.5 text-blue-300">{opt}</span>
+                      ))}
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Reference Links Section */}
             <div className="mt-4 rounded-2xl bg-white/5 p-4 ring-1 ring-white/10">
-              <div className="text-sm font-medium text-text-primary">Video Details</div>
-              <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-text-secondary">
-                <div>
-                  <span className="text-text-muted">Run ID:</span>
-                  <span className="ml-2 font-mono text-neon-blue">{videoData.runId}</span>
+              <div className="flex items-center justify-between">
+                <div className="text-sm font-medium text-text-primary">Reference Links</div>
+                <div className="text-xs text-text-secondary">
+                  {referenceLinks.length} link{referenceLinks.length !== 1 ? 's' : ''}
                 </div>
-                <div>
-                  <span className="text-text-muted">Type:</span>
-                  <span className="ml-2">{videoData.type || 'video'}</span>
-                </div>
-                {videoData.createdAt && (
-                  <div className="col-span-2">
-                    <span className="text-text-muted">Created:</span>
-                    <span className="ml-2">{new Date(videoData.createdAt).toLocaleString()}</span>
-                  </div>
-                )}
               </div>
 
-              {/* Models UI */}
-              <div className="mt-4">
-                <div className="text-sm font-medium text-text-primary">Generate With Model</div>
-                <div className="mt-2 flex items-center gap-2">
-                  <select
-                    value={selectedModel ?? ''}
-                    onChange={(e) => setSelectedModel(e.target.value)}
-                    className="rounded-md bg-black/10 px-3 py-2 text-sm"
-                  >
-                    {models?.map((m) => (
-                      <option key={m.id} value={m.id}>{m.name} — {m.use}</option>
-                    ))}
-                  </select>
-
-                  <input onChange={(e) => setPrompt(e.target.value)} placeholder='Prompt'>
-                  <input onChange={(e) => setImageReference(e.target.value)} placeholder='Reference image (url) and space separated'></input>
-                  </input>
-                  <button
-                    onClick={async () => {
-                      if (!selectedModel) return;
-                      try {
-                        const model = models?.find((m) => m.id === selectedModel);
-
-                        // Build media payload: include the current video's URL and a reference image if available
-                        const media: Array<{ type: string; url: string }> = [];
-                        if (videoData?.url) {
-                          media.push({ type: 'video', url: videoData.url });
-                        }
-                        const refImage = videoData?.referenceImage || videoData?.poster || videoData?.thumbnail;
-                        if (refImage) {
-                          media.push({ type: 'reference_image', url: refImage });
-                        }
-
-                        if (media.length === 0) {
-                          alert('No media URL available for this video');
-                          return;
-                        }
-
-                        if (!prompt) {
-                          alert("Prompt should not be null!");
-                          return;
-                        }
-
-                        const parameters = { resolution: model?.maxResolution?.[0] ?? '720P' };
-                        const payload = {
-                          prompt: prompt || videoData.description || videoData.prompt || 'Edit the video as requested',
-                          media,
-                          parameters,
-                        };
-
-                        //const res = await generateModelJob({ modelId: selectedModel, payload });
-                        //setJobId(res.data.jobId);
-
-                        editVideo();
-                      } catch (err) {
-                        console.error('Generate model job failed', err);
-                        alert('Failed to start job');
+              {/* Add Reference Link Form */}
+              <div className="mt-3 space-y-2">
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="text"
+                    value={linkInput}
+                    onChange={(e) => setLinkInput(e.target.value)}
+                    placeholder="Enter URL (http:// or https://)"
+                    className="flex-1 min-w-[200px] rounded-md bg-black/10 px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-neon-purple"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        addReferenceLink();
                       }
                     }}
-                    className="rounded-lg bg-neon-purple px-3 py-2 text-sm text-white"
+                  />
+                  <select
+                    value={linkType}
+                    onChange={(e) => setLinkType(e.target.value as 'image' | 'video' | 'audio')}
+                    className="rounded-md bg-black/10 px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-neon-purple"
                   >
-                    Generate
+                    <option value="image">Image</option>
+                    <option value="video">Video</option>
+                    <option value="audio">Audio</option>
+                  </select>
+                  <select
+                    value={linkRole}
+                    onChange={(e) => setLinkRole(e.target.value)}
+                    className="rounded-md bg-black/10 px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-neon-purple"
+                  >
+                    <option value="reference_image">Reference Image</option>
+                    <option value="first_frame">First Frame</option>
+                    <option value="last_frame">Last Frame</option>
+                    <option value="reference_video">Reference Video</option>
+                    <option value="video">Video</option>
+                  </select>
+                  <input
+                    type="text"
+                    value={linkLabel}
+                    onChange={(e) => setLinkLabel(e.target.value)}
+                    placeholder="Label (optional)"
+                    className="flex-1 min-w-[120px] rounded-md bg-black/10 px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-neon-purple"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        addReferenceLink();
+                      }
+                    }}
+                  />
+                  <button
+                    onClick={addReferenceLink}
+                    className="rounded-md bg-neon-purple/20 px-3 py-2 text-sm text-neon-purple hover:bg-neon-purple/30 transition-colors"
+                  >
+                    <Plus className="h-4 w-4" />
                   </button>
                 </div>
-                {jobId && (
-                  <div className="mt-2 text-xs text-text-secondary">Job started: <span className="font-mono text-neon-blue">{jobId}</span></div>
-                )}
               </div>
+
+              {/* Reference Links List */}
+              {referenceLinks.length > 0 && (
+                <div className="mt-3 space-y-2 max-h-48 overflow-y-auto">
+                  {referenceLinks.map((link) => (
+                    <div
+                      key={link.id}
+                      className="flex items-center justify-between gap-2 rounded-md bg-black/20 p-2 text-xs"
+                    >
+                      <div className="flex items-center gap-2 flex-1 min-w-0">
+                        <div className={clsx(
+                          'flex-shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium',
+                          link.type === 'image' && 'bg-neon-purple/20 text-neon-purple',
+                          link.type === 'video' && 'bg-neon-blue/20 text-neon-blue',
+                          link.type === 'audio' && 'bg-neon-green/20 text-neon-green',
+                        )}>
+                          {link.type}
+                        </div>
+                        <span className="text-text-secondary font-medium whitespace-nowrap">
+                          {link.role}:
+                        </span>
+                        {link.label && (
+                          <span className="text-text-secondary font-medium whitespace-nowrap">
+                            {link.label}
+                          </span>
+                        )}
+                        <span className="truncate text-text-primary">{link.url}</span>
+                      </div>
+                      <button
+                        onClick={() => removeReferenceLink(link.id)}
+                        className="flex-shrink-0 rounded p-1 hover:bg-red-500/20 text-text-secondary hover:text-red-400 transition-colors"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Generate Section */}
+            <div className="mt-4 rounded-2xl p-4 ring-1 ring-white/10">
+              <div className="text-sm font-medium text-text-primary">Generate With Model</div>
+              
+              {/* Model Parameters */}
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <select
+                  value={selectedModel ?? ''}
+                  onChange={(e) => {
+                    setSelectedModel(e.target.value);
+                    setManualModelSelection(true);
+                  }}
+                  className="col-span-2 rounded-md bg-black/10 px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-neon-purple"
+                >
+                  {models?.map((m) => (
+                    <option key={m.id} value={m.id}>{m.name} — {m.use}</option>
+                  ))}
+                </select>
+
+                <input
+                  value={prompt ?? ''}
+                  onChange={(e) => setPrompt(e.target.value)}
+                  placeholder="Prompt"
+                  className="col-span-2 rounded-md bg-black/10 px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-neon-purple"
+                />
+
+                {selectedModel?.includes('t2v') || selectedModel?.includes('i2v') || selectedModel?.includes('r2v') ? (
+                  <>
+                    <select
+                      value={resolution}
+                      onChange={(e) => setResolution(e.target.value)}
+                      className="rounded-md bg-black/10 px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-neon-purple"
+                    >
+                      <option value="480P">480P</option>
+                      <option value="720P">720P</option>
+                      <option value="1080P">1080P</option>
+                    </select>
+                    <input
+                      type="number"
+                      value={videoDuration}
+                      onChange={(e) => setVideoDuration(Number(e.target.value))}
+                      min={1}
+                      max={10}
+                      className="rounded-md bg-black/10 px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-neon-purple"
+                      placeholder="Duration (sec)"
+                    />
+                    {(selectedModel?.includes('t2v') || selectedModel?.includes('r2v')) && (
+                      <select
+                        value={ratio}
+                        onChange={(e) => setRatio(e.target.value)}
+                        className="col-span-2 rounded-md bg-black/10 px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-neon-purple"
+                      >
+                        <option value="16:9">16:9</option>
+                        <option value="9:16">9:16</option>
+                        <option value="1:1">1:1</option>
+                      </select>
+                    )}
+                  </>
+                ) : selectedModel?.includes('animate-move') || selectedModel?.includes('animate-mix') ? (
+                  <select
+                    value={mode}
+                    onChange={(e) => setMode(e.target.value)}
+                    className="col-span-2 rounded-md bg-black/10 px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-neon-purple"
+                  >
+                    <option value="wan-std">Standard</option>
+                    <option value="wan-pro">Pro</option>
+                  </select>
+                ) : null}
+
+                <div className="col-span-2 flex items-center gap-3">
+                  <label className="flex items-center gap-2 text-sm text-text-secondary">
+                    <input
+                      type="checkbox"
+                      checked={watermark}
+                      onChange={(e) => setWatermark(e.target.checked)}
+                      className="rounded border-white/20 bg-black/10"
+                    />
+                    Watermark
+                  </label>
+                  <label className="flex items-center gap-2 text-sm text-text-secondary">
+                    <input
+                      type="checkbox"
+                      checked={promptExtend}
+                      onChange={(e) => setPromptExtend(e.target.checked)}
+                      className="rounded border-white/20 bg-black/10"
+                    />
+                    Prompt Extend
+                  </label>
+                </div>
+              </div>
+
+              <button
+                onClick={editVideo}
+                disabled={!selectedModel}
+                className={clsx(
+                  'mt-3 w-full rounded-lg px-4 py-2.5 text-sm text-white transition-colors flex items-center justify-center gap-2',
+                  selectedModel 
+                    ? 'bg-neon-purple hover:bg-neon-purple/80' 
+                    : 'bg-gray-500/50 cursor-not-allowed'
+                )}
+              >
+                <Wand2 className="h-4 w-4" />
+                Generate Video
+                <ArrowRight className="h-4 w-4" />
+              </button>
             </div>
           </div>
         </div>
