@@ -122,8 +122,10 @@ export type PipelineEvent =
   | { type: 'video'; scene_number: number; videoUrl: string; status: string; t: number }
   | { type: 'done'; runId: string; assetUrl: string };
 
-export function streamPipeline(runId: string, onEvent: (ev: PipelineEvent) => void) {
+export function streamPipeline(runId: string, onEvent: (ev: PipelineEvent) => void, onError?: () => void) {
   const es = new EventSource(`${API_URL}/api/video-pipeline/stream?runId=${encodeURIComponent(runId)}`);
+  let handled = false;
+
   es.onmessage = (m) => {
     try {
       onEvent(JSON.parse(m.data));
@@ -131,9 +133,14 @@ export function streamPipeline(runId: string, onEvent: (ev: PipelineEvent) => vo
       // ignore
     }
   };
+
   es.onerror = () => {
-    // browsers auto-retry
+    if (handled) return;
+    handled = true;
+    onError?.();
+    es.close();
   };
+
   return () => es.close();
 }
 

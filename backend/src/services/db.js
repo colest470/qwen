@@ -215,3 +215,26 @@ export async function setsceneData(runId, { scenes_number, visual_description, d
     throw error;
   }
 } 
+
+export async function getEdits() {
+  const d = getDb();
+
+  try {
+    const rows = await d.all(`SELECT * FROM edits ORDER BY created_at DESC`);
+
+    if (rows.length === 0) {
+      return [];
+    }
+
+    return rows.map((row) => ({
+      id: row.run_id,
+      runId: row.run_id,
+      from_runId: row.from_runID,
+      url: row.url,
+      createdAt: row.created_at,
+    }));
+  } catch (error) {
+    console.error('Error fetching edits!', error);
+    throw error;
+  }
+}

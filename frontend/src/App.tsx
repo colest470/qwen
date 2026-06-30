@@ -21,6 +21,7 @@ export default function App() {
               <Route path="/" element={<Landing />} />
               <Route path="/dashboard" element={<Navigate to="/canvas" replace />} />
               <Route path="/canvas" element={<CanvasView />} />
+              <Route path="/canvas/:id" element={<CanvasView />} />
               <Route path="/studio" element={<ScriptStudio />} />
               <Route path="/monitor" element={<VideoGenMonitor />} />
               <Route path="/editor" element={<Editor />} />

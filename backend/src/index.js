@@ -6,7 +6,7 @@ import { initDb } from './services/db.js';
 import { scriptRouter } from './routes/generateScript.js';
 import { keyframesRouter } from './routes/generateKeyframes.js';
 import { videoRouter } from './routes/generateVideo.js';
-// import { pipelineRouter } from './routes/videoPipeline.js';
+import { pipelineRouter } from './routes/videoPipeline.js';
 import { compileRouter } from './routes/compileDrama.js';
 import getVideosRouter from './routes/getVideos.js';
 import modelsRouter from './routes/videoModels.js';
@@ -38,33 +38,10 @@ app.use('/api', getVideosRouter);
 app.use('/api', scriptRouter);
 app.use('/api', keyframesRouter);
 app.use('/api', videoRouter);
-// app.use('/api', pipelineRouter);
-app.use('/api', compileRouter)
+app.use('/api', pipelineRouter);
+app.use('/api', compileRouter);
 app.use('/api', modelsRouter);
+
 app.listen(PORT, () => {
     console.log(`Backend listening on http://localhost:${PORT}`);
 });
-
-
-// import OpenAI from "openai";
-// import 'dotenv/config';
-
-// const openai = new OpenAI({
-//     apiKey: process.env.QWEN_API_KEY,
-//     baseURL: process.env.QWEN_BASE_URL,
-// });
-
-// // Example: small QA check using the configured client
-// async function main() {
-//     const completion = await openai.chat.completions.create({
-//         model: 'qwen-plus',
-//         messages: [
-//             { role: 'system', content: 'You are a helpful assistant.' },
-//             { role: 'user', content: 'Who are you?' },
-//         ],
-//     });
-//     console.log(JSON.stringify(completion));
-// }
-
-// // Run a quick connectivity check when starting the server (non-blocking)
-// main().catch((err) => console.error('OpenAI sanity check failed:', err?.message ?? err));

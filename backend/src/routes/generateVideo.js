@@ -26,7 +26,6 @@ videoRouter.post('/generate-video', async (req, res) => {
   }
 
   console.log(prompt, runId, sceneNumber);
-  return
 
   let videoPrompt = prompt;
   if (!videoPrompt && runId && sceneNumber != null) {

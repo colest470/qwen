@@ -23,7 +23,6 @@ const iconFor = (key: IconKey) => {
 const dockItems = [
   { to: '/canvas', label: 'Canvas', icon: 'orbit' as const },
   { to: '/studio', label: 'Studio', icon: 'script' as const },
-  { to: '/monitor', label: 'Monitor', icon: 'pulse' as const },
   { to: '/editor', label: 'Editor', icon: 'cut' as const },
 ];
 

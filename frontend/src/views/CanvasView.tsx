@@ -1,33 +1,165 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+// CanvasView.tsx
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import gsap from 'gsap';
 import clsx from 'clsx';
-import { Play, Radar, Sparkles } from 'lucide-react';
-import { MagneticButton } from '../components/ui/MagneticButton';
-import { startPipeline, streamPipeline, type PipelineEvent } from '../lib/api';
-import type { PipelineStage, ShowrunnerLog } from '../lib/mock';
+import { Play, Radar, Sparkles, Video as VideoIcon, Edit, ChevronRight, Calendar, Clock } from 'lucide-react';
+import { useStudio } from '../context/StudioContext';
 
-type StageKey = PipelineStage['key'];
+const BACKEND_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:3001';
 
-const stageOrder: StageKey[] = ['script', 'storyboard', 'video', 'edit'];
+// Types for canvas data
+interface Video {
+  id: number;
+  runId: string;
+  type: string;
+  url: string;
+  createdAt: number;
+}
 
-const initialStages: PipelineStage[] = [
-  { key: 'script', title: 'Scriptwriting', subtitle: 'Qwen JSON Scenes + Dialogue', status: 'idle', progress: 0, eta: '—' },
-  { key: 'storyboard', title: 'Storyboard', subtitle: 'Keyframes + Visual Consistency', status: 'idle', progress: 0, eta: '—' },
-  { key: 'video', title: 'Wan / HappyHorse', subtitle: 'Scene Motion Batches', status: 'idle', progress: 0, eta: '—' },
-  { key: 'edit', title: 'Final Edit', subtitle: 'FFmpeg Timeline + Subtitles', status: 'idle', progress: 0, eta: '—' },
-];
+interface Edit {
+  id: string | number;
+  runId?: string | number;
+  from_runId?: string | number;
+  url: string;
+  createdAt: number | string;
+}
+
+interface CanvasData {
+  videos: Video[];
+  edits: Edit[];
+}
+
+// Mock data for fallback
+const MOCK_CANVAS_DATA: CanvasData = {
+  videos: [
+    { id: 14, runId: "tqlckAnRkr", type: "video", url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", createdAt: 1781263989258 },
+    { id: 13, runId: "ThbexDVcJK", type: "video", url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", createdAt: 1781263566626 },
+    { id: 12, runId: "6L1BCuzKza", type: "video", url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", createdAt: 1781262587176 },
+    { id: 11, runId: "ZrebEiOr8Q", type: "video", url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", createdAt: 1781262561863 },
+    { id: 10, runId: "aTDNOc92DS", type: "video", url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", createdAt: 1781262384196 },
+    { id: 9, runId: "HJ8Ocfb53G", type: "video", url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", createdAt: 1781255898451 },
+    { id: 8, runId: "XEtGDF_2Aw", type: "video", url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", createdAt: 1781255857545 },
+    { id: 7, runId: "jrNgv2NHwU", type: "video", url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", createdAt: 1781255810877 },
+    { id: 6, runId: "-_J_BE20Th", type: "video", url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", createdAt: 1781255614730 },
+    { id: 5, runId: "wbnLhIeqUd", type: "video", url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", createdAt: 1781255523484 },
+    { id: 4, runId: "rt2QZmQ-Aa", type: "video", url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", createdAt: 1781254771432 },
+    { id: 3, runId: "f_Mf7aOlik", type: "video", url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", createdAt: 1781189781467 },
+    { id: 2, runId: "f_Mf7aOlik", type: "video", url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", createdAt: 1781189681504 },
+    { id: 1, runId: "f_Mf7aOlik", type: "video", url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", createdAt: 1781189600698 }
+  ],
+  edits: [
+    { id: 1, from_runId: 7, url: "https://example.com/edit/1", createdAt: "2026-06-29T10:28:43.606Z" },
+    { id: 2, from_runId: 12, url: "https://example.com/edit/2", createdAt: "2026-06-29T09:28:43.606Z" },
+    { id: 3, from_runId: 4, url: "https://example.com/edit/3", createdAt: "2026-06-29T08:28:43.606Z" }
+  ]
+};
 
 export function CanvasView() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [runId, setRunId] = useState<string | null>(() => sessionStorage.getItem('showrunner_runId'));
-  const [stages, setStages] = useState<PipelineStage[]>(() => structuredClone(initialStages));
-  const [logs, setLogs] = useState<ShowrunnerLog[]>([]);
   const [assetUrl, setAssetUrl] = useState<string | null>(null);
+  const [canvasData, setCanvasData] = useState<CanvasData | null>(null);
+  const [selectedPipeline, setSelectedPipeline] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [selectedVideo, setSelectedVideo] = useState<Video | null>(null);
 
-  const stageByKey = useMemo(() => {
-    const map = new Map(stages.map((s) => [s.key, s]));
-    return map;
-  }, [stages]);
+  const { prompt, scenes } = useStudio();
+  const sceneCount = scenes?.length ?? 0;
+  const promptPreview = prompt?.trim().slice(0, 72);
+
+  // Fetch canvas data
+  const fetchCanvasData = async () => {
+    setLoading(true);
+    try {
+      const response = await fetch(`${BACKEND_URL}/api/video-pipeline/canvas`);
+      if (!response.ok) throw new Error('Error fetching canvas data');
+
+      const data = await response.json();
+      const normalized: CanvasData = {
+        videos: Array.isArray(data?.videos) ? data.videos : [],
+        edits: Array.isArray(data?.edits) ? data.edits : [],
+      };
+
+      setCanvasData(normalized);
+
+      if (normalized.videos.length === 0 && normalized.edits.length === 0) {
+        setCanvasData(MOCK_CANVAS_DATA);
+      }
+    } catch (error) {
+      console.error('Error fetching canvas data:', error);
+      setCanvasData(MOCK_CANVAS_DATA);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const getTimestamp = (value: number | string | undefined) => {
+    if (value === undefined || value === null || value === '') return 0;
+    const num = typeof value === 'number' ? value : Number(new Date(value));
+    return Number.isFinite(num) ? num : 0;
+  };
+
+  // Handle pipeline selection based on URL ID
+  const selectPipelineFromId = (data: CanvasData, idParam: string) => {
+    const latestItem = [...data.videos, ...data.edits].sort((a, b) => getTimestamp(b.createdAt) - getTimestamp(a.createdAt))[0];
+
+    if (!idParam) {
+      if (latestItem) {
+        const isEdit = 'from_runId' in latestItem;
+        setSelectedPipeline(latestItem);
+        setSelectedVideo(isEdit ? null : (latestItem as Video));
+        setAssetUrl(latestItem.url);
+        setRunId(String(latestItem.id ?? latestItem.runId ?? ''));
+        return latestItem;
+      }
+      return null;
+    }
+
+    const video = data.videos.find((v) => String(v.id) === idParam || String(v.runId) === idParam);
+    if (video) {
+      setSelectedPipeline(video);
+      setSelectedVideo(video);
+      setAssetUrl(video.url);
+      setRunId(String(video.id));
+      return video;
+    }
+
+    const edit = data.edits.find((e) => String(e.id) === idParam || String(e.runId) === idParam || String(e.from_runId) === idParam);
+    if (edit) {
+      setSelectedPipeline(edit);
+      setSelectedVideo(null);
+      setAssetUrl(edit.url);
+      setRunId(String(edit.id ?? edit.runId ?? ''));
+      return edit;
+    }
+
+    console.warn(`No pipeline found for ID: ${idParam}, using latest item`);
+    if (latestItem) {
+      const isEdit = 'from_runId' in latestItem;
+      setSelectedPipeline(latestItem);
+      setSelectedVideo(isEdit ? null : (latestItem as Video));
+      setAssetUrl(latestItem.url);
+      setRunId(String(latestItem.id ?? latestItem.runId ?? ''));
+      navigate('/canvas', { replace: true });
+      return latestItem;
+    }
+
+    return null;
+  };
+
+  // Load data on mount
+  useEffect(() => {
+    fetchCanvasData();
+  }, []);
+
+  // Handle selection when data and ID change
+  useEffect(() => {
+    if (!canvasData) return;
+    selectPipelineFromId(canvasData, id || '');
+  }, [canvasData, id]);
 
   useLayoutEffect(() => {
     if (!rootRef.current) return;
@@ -45,47 +177,230 @@ export function CanvasView() {
     return () => ctx.revert();
   }, []);
 
-  const pushLog = (l: Omit<ShowrunnerLog, 't'> & { t?: number }) => {
-    setLogs((prev) => [...prev.slice(-80), { t: l.t ?? Date.now(), level: l.level, msg: l.msg }]);
-  };
-
-  const applyStageEvent = (ev: Extract<PipelineEvent, { type: 'stage' }>) => {
-    setStages((prev) =>
-      prev.map((s) =>
-        s.key === ev.stage
-          ? {
-              ...s,
-              status: ev.status === 'running' ? 'running' : ev.status === 'done' ? 'done' : 'error',
-              progress: ev.progress,
-              eta: ev.status === 'done' ? '—' : `${Math.max(1, Math.round((100 - ev.progress) / 9))}m`,
-            }
-          : s
-      )
-    );
-  };
-
-  const startRun = async () => {
-    setAssetUrl(null);
-    const existingRunId = sessionStorage.getItem('showrunner_runId');
-    const { runId: id } = await startPipeline(existingRunId ? { runId: existingRunId } : {});
-    setRunId(id);
-    sessionStorage.setItem('showrunner_runId', id);
-    setStages(structuredClone(initialStages).map((s) => ({ ...s, status: 'idle', progress: 0, eta: '—' })));
-    setLogs([]);
-    pushLog({ level: 'info', msg: `Run created: ${id}` });
-
-    const stop = streamPipeline(id, (ev) => {
-      if (ev.type === 'log') pushLog(ev);
-      if (ev.type === 'stage') applyStageEvent(ev);
-      if (ev.type === 'done') {
-        setAssetUrl(ev.assetUrl);
-        pushLog({ level: 'ok', msg: `Final asset ready: ${ev.assetUrl}` });
-        stop();
-      }
+  // Format date
+  const formatDate = (timestamp: number) => {
+    const date = new Date(timestamp);
+    return date.toLocaleDateString('en-US', { 
+      month: 'short', 
+      day: 'numeric',
+      year: 'numeric'
     });
   };
 
-  const activeStage = stages.find((s) => s.status === 'running')?.key ?? null;
+  const formatTime = (timestamp: number) => {
+    const date = new Date(timestamp);
+    return date.toLocaleTimeString('en-US', { 
+      hour: '2-digit', 
+      minute: '2-digit'
+    });
+  };
+
+  // Render pipeline selection buttons
+  const renderPipelineSelector = () => {
+    if (!canvasData) return null;
+
+    const getLatestVideo = () => {
+      return canvasData.videos.reduce((latest, current) => 
+        current.createdAt > latest.createdAt ? current : latest
+      );
+    };
+
+    const latestVideo = getLatestVideo();
+
+    return (
+      <div className="mb-6 flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-2 text-sm font-medium text-text-primary">
+          <span>Pipeline:</span>
+        </div>
+        
+        {/* Video pipelines - show all, but limit display to 5 with scroll */}
+        {canvasData.videos.slice(0, 5).map((video) => (
+          <button
+            key={video.id}
+            onClick={() => {
+              setSelectedPipeline(video);
+              setSelectedVideo(video);
+              setAssetUrl(video.url);
+              navigate(`/canvas/${video.id}`);
+            }}
+            className={clsx(
+              'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs transition-all',
+              selectedPipeline?.id === video.id
+                ? 'bg-neon-blue/20 text-neon-blue ring-1 ring-neon-blue/40'
+                : 'bg-white/5 text-text-secondary ring-1 ring-white/10 hover:bg-white/10'
+            )}
+          >
+            <VideoIcon className="h-3.5 w-3.5" />
+            <span>#{video.id}</span>
+            {video.id === latestVideo?.id && (
+              <span className="ml-1 rounded bg-neon-green/20 px-1.5 py-0.5 text-[9px] font-semibold text-neon-green">
+                LATEST
+              </span>
+            )}
+          </button>
+        ))}
+
+        {/* Edit pipelines */}
+        {canvasData.edits.map((edit) => (
+          <button
+            key={edit.id}
+            onClick={() => {
+              setSelectedPipeline(edit);
+              setSelectedVideo(null);
+              setAssetUrl(edit.url);
+              navigate(`/canvas/${edit.id}`);
+            }}
+            className={clsx(
+              'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs transition-all',
+              selectedPipeline?.id === edit.id
+                ? 'bg-neon-purple/20 text-neon-purple ring-1 ring-neon-purple/40'
+                : 'bg-white/5 text-text-secondary ring-1 ring-white/10 hover:bg-white/10'
+            )}
+          >
+            <Edit className="h-3.5 w-3.5" />
+            <span>Edit #{edit.id}</span>
+          </button>
+        ))}
+
+        {/* Clear selection / Go to default */}
+        <button
+          onClick={() => {
+            setSelectedPipeline(null);
+            setSelectedVideo(null);
+            setAssetUrl(null);
+            navigate('/canvas');
+          }}
+          className="rounded-full px-3 py-1.5 text-xs text-text-muted ring-1 ring-white/10 hover:bg-white/5"
+        >
+          Clear
+        </button>
+      </div>
+    );
+  };
+
+  // Render video grid
+  const renderVideoGrid = () => {
+    if (!canvasData || canvasData.videos.length === 0) {
+      return (
+        <div className="flex h-64 flex-col items-center justify-center rounded-2xl bg-white/4 ring-1 ring-white/10">
+          <VideoIcon className="h-12 w-12 text-text-muted/50" />
+          <p className="mt-3 text-text-muted">No videos available</p>
+        </div>
+      );
+    }
+
+    // Get up to 10 videos, sorted by createdAt (newest first)
+    const sortedVideos = [...canvasData.videos]
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, 10);
+
+    return (
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {sortedVideos.map((video) => {
+          const isSelected = selectedVideo?.id === video.id;
+          const isLatest = video.id === sortedVideos[0]?.id;
+
+          return (
+            <div
+              key={video.id}
+              onClick={() => {
+                setSelectedVideo(video);
+                setSelectedPipeline(video);
+                setAssetUrl(video.url);
+                navigate(`/canvas/${video.id}`);
+              }}
+              className={clsx(
+                'group relative cursor-pointer overflow-hidden rounded-2xl bg-white/5 ring-1 transition-all hover:scale-[1.02]',
+                isSelected 
+                  ? 'ring-2 ring-neon-blue shadow-glowBlue' 
+                  : 'ring-white/10 hover:ring-white/30'
+              )}
+            >
+              {/* Video thumbnail placeholder */}
+              <div className="relative aspect-video bg-gradient-to-br from-neon-blue/20 to-neon-purple/20">
+                {video.url.includes('.m3u8') ? (
+                  <div className="flex h-full items-center justify-center">
+                    <div className="rounded-full bg-white/10 p-4">
+                      <Play className="h-8 w-8 text-white/60" />
+                    </div>
+                  </div>
+                ) : (
+                  <video
+                    src={video.url}
+                    className="h-full w-full object-cover"
+                    muted
+                    preload="metadata"
+                  />
+                )}
+                
+                {/* Badges */}
+                <div className="absolute left-2 top-2 flex gap-1.5">
+                  {isLatest && (
+                    <span className="rounded bg-neon-green/80 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+                      LATEST
+                    </span>
+                  )}
+                  {video.url.includes('.m3u8') && (
+                    <span className="rounded bg-neon-blue/80 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+                      HLS
+                    </span>
+                  )}
+                </div>
+
+                {/* Duration/play indicator */}
+                <div className="absolute bottom-2 right-2 rounded bg-black/60 px-2 py-0.5 text-[10px] text-white backdrop-blur-sm">
+                  ▶
+                </div>
+              </div>
+
+              {/* Video info */}
+              <div className="p-3">
+                <div className="flex items-start justify-between">
+                  <div className="flex-1">
+                    <h4 className="text-sm font-medium text-text-primary">
+                      Video #{video.id}
+                    </h4>
+                    <p className="mt-0.5 text-xs text-text-muted">
+                      Run: {video.runId.slice(0, 8)}...
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-2 flex items-center gap-3 text-xs text-text-secondary">
+                  <div className="flex items-center gap-1">
+                    <Calendar className="h-3 w-3" />
+                    <span>{formatDate(video.createdAt)}</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <Clock className="h-3 w-3" />
+                    <span>{formatTime(video.createdAt)}</span>
+                  </div>
+                </div>
+
+                {isSelected && (
+                  <div className="mt-2 flex items-center gap-1 text-xs text-neon-blue">
+                    <div className="h-1.5 w-1.5 rounded-full bg-neon-blue animate-pulse" />
+                    <span>Selected</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
+  if (loading) {
+    return (
+      <div className="flex h-[60vh] items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-neon-blue mx-auto"></div>
+          <p className="mt-4 text-text-secondary">Loading canvas data...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div ref={rootRef} className="mx-auto max-w-7xl px-6 pb-28 pt-10">
@@ -93,7 +408,7 @@ export function CanvasView() {
         <div>
           <div className="inline-flex items-center gap-2 rounded-full bg-white/6 px-3 py-1 text-xs text-text-secondary ring-1 ring-white/10 backdrop-blur-md">
             <Radar className="h-4 w-4 text-neon-blue" />
-            Interactive Showrunner Canvas
+            Showrunner Canvas
           </div>
           <h2 className="mt-4 text-2xl font-semibold text-text-primary">Pipeline Orchestration</h2>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-text-secondary">
@@ -102,10 +417,10 @@ export function CanvasView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <MagneticButton glow="purple" onClick={startRun}>
-            <Play className="h-4 w-4 text-neon-purple" />
-            Start Run
-          </MagneticButton>
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-white/5 px-3 py-2 text-xs text-text-secondary ring-1 ring-white/10">
+            <span className="font-semibold text-text-primary">{sceneCount} scene{sceneCount === 1 ? '' : 's'}</span>
+            {promptPreview ? <span className="hidden sm:inline">• "{promptPreview}{promptPreview.length === 72 ? '…' : ''}"</span> : <span className="text-text-muted">No prompt yet</span>}
+          </div>
           {runId && (
             <div className="rounded-xl bg-white/5 px-3 py-2 text-xs text-text-secondary ring-1 ring-white/10">
               <span className="text-text-muted">runId</span> <span className="font-mono text-text-primary">{runId}</span>
@@ -114,274 +429,73 @@ export function CanvasView() {
         </div>
       </div>
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-[1.55fr_0.85fr]">
-        <div className="relative overflow-hidden rounded-[28px] bg-white/4 p-6 ring-1 ring-white/10 shadow-glass backdrop-blur-xl">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_30%,rgba(157,78,221,0.14),transparent_55%),radial-gradient(circle_at_80%_20%,rgba(0,180,216,0.12),transparent_60%)]" />
+      {/* Pipeline Selector */}
+      {renderPipelineSelector()}
 
-          {/* Canvas grid */}
-          <div className="relative min-h-[520px]">
-            <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 1000 560" preserveAspectRatio="none">
-              <defs>
-                <linearGradient id="edge" x1="0" x2="1">
-                  <stop offset="0" stopColor="rgba(157,78,221,0.7)" />
-                  <stop offset="0.55" stopColor="rgba(0,180,216,0.55)" />
-                  <stop offset="1" stopColor="rgba(255,46,166,0.55)" />
-                </linearGradient>
-                <filter id="glow">
-                  <feGaussianBlur stdDeviation="2.6" result="b" />
-                  <feMerge>
-                    <feMergeNode in="b" />
-                    <feMergeNode in="SourceGraphic" />
-                  </feMerge>
-                </filter>
-              </defs>
+      {/* Selected pipeline info */}
+      {selectedPipeline && (
+        <div className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl bg-white/4 px-4 py-2.5 ring-1 ring-white/10">
+          <ChevronRight className="h-4 w-4 text-neon-blue" />
+          <span className="text-sm text-text-primary truncate max-w-md">
+            {selectedPipeline.url}
+          </span>
+          <span className="text-xs text-text-muted">
+            ID: {selectedPipeline.id}
+          </span>
+          {selectedPipeline.url.includes('.m3u8') && (
+            <span className="rounded bg-neon-blue/20 px-2 py-0.5 text-xs text-neon-blue">
+              HLS Stream
+            </span>
+          )}
+        </div>
+      )}
 
-              {/* Curved connectors reminiscent of the brief screenshot */}
-              <path data-conn d="M 250 140 C 410 120 430 210 510 260" stroke="url(#edge)" strokeWidth="2.2" fill="none" filter="url(#glow)" opacity="0.9" />
-              <path data-conn d="M 250 140 C 410 160 420 330 510 370" stroke="url(#edge)" strokeWidth="2.2" fill="none" filter="url(#glow)" opacity="0.75" />
-              <path data-conn d="M 680 315 C 740 330 820 310 875 285" stroke="url(#edge)" strokeWidth="2.2" fill="none" filter="url(#glow)" opacity="0.85" />
-
-              {/* Pulsing “data stream” overlay */}
-              {activeStage && (
-                <>
-                  <path
-                    d="M 250 140 C 410 120 430 210 510 260"
-                    stroke="rgba(0,180,216,0.85)"
-                    strokeWidth="3"
-                    fill="none"
-                    strokeLinecap="round"
-                    strokeDasharray="10 22"
-                    className="dash-move"
-                    opacity={activeStage === 'storyboard' || activeStage === 'video' || activeStage === 'edit' ? 0.9 : 0.0}
-                    filter="url(#glow)"
-                  />
-                  <path
-                    d="M 250 140 C 410 160 420 330 510 370"
-                    stroke="rgba(157,78,221,0.85)"
-                    strokeWidth="3"
-                    fill="none"
-                    strokeLinecap="round"
-                    strokeDasharray="10 22"
-                    className="dash-move"
-                    opacity={activeStage === 'video' || activeStage === 'edit' ? 0.9 : 0.0}
-                    filter="url(#glow)"
-                  />
-                  <path
-                    d="M 680 315 C 740 330 820 310 875 285"
-                    stroke="rgba(255,46,166,0.85)"
-                    strokeWidth="3"
-                    fill="none"
-                    strokeLinecap="round"
-                    strokeDasharray="10 22"
-                    className="dash-move"
-                    opacity={activeStage === 'edit' ? 0.9 : 0.0}
-                    filter="url(#glow)"
-                  />
-                </>
-              )}
-            </svg>
-
-            {/* Stage cards */}
-            <StageCard
-              data-stage-card
-              className="absolute left-[6%] top-[10%] w-[min(360px,44%)]"
-              stage={stageByKey.get('script')!}
-              active={activeStage === 'script'}
-            />
-            <StageCard
-              data-stage-card
-              className="absolute left-[46%] top-[35%] w-[min(340px,40%)]"
-              stage={stageByKey.get('storyboard')!}
-              active={activeStage === 'storyboard'}
-            />
-            <StageCard
-              data-stage-card
-              className="absolute left-[46%] top-[55%] w-[min(340px,40%)]"
-              stage={stageByKey.get('video')!}
-              active={activeStage === 'video'}
-            />
-            <StageCard
-              data-stage-card
-              className="absolute left-[72%] top-[42%] w-[min(260px,26%)]"
-              stage={stageByKey.get('edit')!}
-              active={activeStage === 'edit'}
-            />
+      {/* Main content */}
+      <div className="mt-8">
+        {/* Video Grid */}
+        <div className="rounded-[28px] bg-white/4 p-6 ring-1 ring-white/10 shadow-glass backdrop-blur-xl">
+          <div className="mb-4 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <h3 className="text-lg font-semibold text-text-primary">Videos</h3>
+              <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs text-text-secondary">
+                {canvasData?.videos.length || 0} total
+              </span>
+            </div>
+            <div className="text-xs text-text-muted">
+              Showing up to 10 latest
+            </div>
+          </div>
+          
+          <div className="relative min-h-[400px]">
+            {renderVideoGrid()}
           </div>
 
           {assetUrl && (
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white/5 px-4 py-3 ring-1 ring-white/10">
               <div className="flex items-center gap-2 text-sm text-text-primary">
                 <Sparkles className="h-4 w-4 text-neon-green" />
-                Final asset ready
+                {selectedVideo ? 'Video selected' : 'Asset ready'}
               </div>
-              <a
-                className="rounded-xl bg-white/6 px-3 py-2 text-xs text-text-secondary ring-1 ring-white/10 hover:bg-white/8"
-                href={assetUrl}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Open output
-              </a>
+              <div className="flex gap-2">
+                <a
+                  className="rounded-xl bg-white/6 px-3 py-2 text-xs text-text-secondary ring-1 ring-white/10 hover:bg-white/8 transition-colors"
+                  href={assetUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open output
+                </a>
+                {assetUrl.includes('.m3u8') && (
+                  <span className="rounded-xl bg-neon-blue/10 px-3 py-2 text-xs text-neon-blue ring-1 ring-neon-blue/20">
+                    HLS Stream
+                  </span>
+                )}
+              </div>
             </div>
           )}
         </div>
-
-        {/* Logs panel */}
-        <div className="overflow-hidden rounded-[28px] bg-white/4 ring-1 ring-white/10 shadow-glass backdrop-blur-xl">
-          <div className="border-b border-white/10 p-4">
-            <div className="text-sm font-semibold text-text-primary">Agent Logs</div>
-            <div className="mt-1 text-xs text-text-secondary">Live stream (SSE) from the backend pipeline</div>
-          </div>
-          <div className="max-h-[560px] overflow-auto p-4">
-            <div className="space-y-2 font-mono text-[11px] leading-5">
-              {logs.length === 0 ? (
-                <div className="text-text-muted">No logs yet — start a run.</div>
-              ) : (
-                logs
-                  .slice(-90)
-                  .map((l, idx) => (
-                    <div key={idx} className="flex gap-2">
-                      <span className="min-w-[74px] text-text-muted">
-                        {new Date(l.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-                      </span>
-                      <span
-                        className={clsx(
-                          'min-w-[44px] font-semibold',
-                          l.level === 'ok'
-                            ? 'text-neon-green'
-                            : l.level === 'warn'
-                              ? 'text-yellow-300/90'
-                              : l.level === 'err'
-                                ? 'text-red-300/90'
-                                : 'text-neon-blue'
-                        )}
-                      >
-                        {l.level.toUpperCase()}
-                      </span>
-                      <span className="text-text-secondary">{l.msg}</span>
-                    </div>
-                  ))
-              )}
-            </div>
-          </div>
-        </div>
       </div>
 
-      {/* Small status strip */}
-      <div className="mt-6 grid gap-3 sm:grid-cols-4">
-        {stageOrder.map((k) => {
-          const s = stageByKey.get(k)!;
-          return (
-            <div key={k} className="rounded-2xl bg-white/4 p-4 ring-1 ring-white/10 backdrop-blur-md">
-              <div className="text-xs font-semibold tracking-[0.24em] text-text-muted">{s.title}</div>
-              <div className="mt-2 flex items-center justify-between text-xs text-text-secondary">
-                <span className="capitalize">{s.status}</span>
-                <span className="font-mono">{s.progress}%</span>
-              </div>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/6 ring-1 ring-white/10">
-                <div
-                  className={clsx(
-                    'h-full rounded-full transition-[width] duration-300',
-                    s.key === 'script'
-                      ? 'bg-neon-purple/70'
-                      : s.key === 'storyboard'
-                        ? 'bg-neon-blue/70'
-                        : s.key === 'video'
-                          ? 'bg-neon-pink/65'
-                          : 'bg-neon-green/60'
-                  )}
-                  style={{ width: `${s.progress}%` }}
-                />
-              </div>
-            </div>
-          );
-        })}
-      </div>
     </div>
   );
 }
-
-function StageCard({
-  stage,
-  active,
-  className,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement> & { stage: PipelineStage; active: boolean }) {
-  const accent =
-    stage.key === 'script'
-      ? 'from-neon-purple/35'
-      : stage.key === 'storyboard'
-        ? 'from-neon-blue/35'
-        : stage.key === 'video'
-          ? 'from-neon-pink/30'
-          : 'from-neon-green/25';
-
-  return (
-    <div
-      className={clsx(
-        'group relative overflow-hidden rounded-3xl bg-white/6 p-5 ring-1 ring-white/12 backdrop-blur-xl',
-        'transition',
-        active ? 'shadow-glowBlue ring-white/18' : 'hover:ring-white/18',
-        className
-      )}
-      {...props}
-    >
-      <div className={clsx('absolute inset-0 bg-gradient-to-br', accent, 'to-white/0')} />
-      <div className="relative">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="text-sm font-semibold text-text-primary">{stage.title}</div>
-            <div className="mt-1 text-xs text-text-secondary">{stage.subtitle}</div>
-          </div>
-          <div
-            className={clsx(
-              'rounded-full px-2 py-1 text-[11px] font-semibold ring-1',
-              stage.status === 'done'
-                ? 'bg-neon-green/15 text-neon-green ring-neon-green/30'
-                : stage.status === 'running'
-                  ? 'bg-neon-blue/15 text-neon-blue ring-neon-blue/30'
-                  : stage.status === 'error'
-                    ? 'bg-red-500/15 text-red-200 ring-red-500/30'
-                    : 'bg-white/6 text-text-muted ring-white/12'
-            )}
-          >
-            {stage.status.toUpperCase()}
-          </div>
-        </div>
-
-        <div className="mt-4">
-          <div className="flex items-center justify-between text-[11px] text-text-secondary">
-            <span className="font-mono">{stage.eta}</span>
-            <span className="font-mono">{stage.progress}%</span>
-          </div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/6 ring-1 ring-white/10">
-            <div
-              className={clsx(
-                'h-full rounded-full transition-[width] duration-300',
-                stage.key === 'script'
-                  ? 'bg-neon-purple/75'
-                  : stage.key === 'storyboard'
-                    ? 'bg-neon-blue/75'
-                    : stage.key === 'video'
-                      ? 'bg-neon-pink/70'
-                      : 'bg-neon-green/65'
-              )}
-              style={{ width: `${stage.progress}%` }}
-            />
-          </div>
-        </div>
-
-        {/* Bounding-box overlay vibe while active */}
-        {active && (
-          <div className="pointer-events-none absolute inset-4 rounded-2xl ring-1 ring-white/20">
-            <div className="absolute -left-2 -top-2 h-6 w-6 rounded-md border border-white/30" />
-            <div className="absolute -right-2 -top-2 h-6 w-6 rounded-md border border-white/30" />
-            <div className="absolute -left-2 -bottom-2 h-6 w-6 rounded-md border border-white/30" />
-            <div className="absolute -right-2 -bottom-2 h-6 w-6 rounded-md border border-white/30" />
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-

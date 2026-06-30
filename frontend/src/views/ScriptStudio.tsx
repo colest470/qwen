@@ -6,6 +6,7 @@ import clsx from 'clsx';
 import { MagneticButton } from '../components/ui/MagneticButton';
 import { generateKeyframes, generateScript, startPipeline, type Keyframe } from '../lib/api';
 import { useNavigate } from 'react-router-dom';
+import { useStudio } from '../context/StudioContext';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -24,8 +25,7 @@ interface QwenScene {
 export function ScriptStudio() {
   const rootRef = useRef<HTMLDivElement | null>(null);
   
-  const [prompt, setPrompt] = useState<string>('');
-  const [scenes, setScenes] = useState<QwenScene[]>([]);
+  const { prompt, setPrompt, scenes, setScenes, scriptText, setScriptText } = useStudio();
   const [keyframes, setKeyframes] = useState<Keyframe[]>([]);
   const [runId, setRunId] = useState<string | null>(null);
   const [characterBible, setCharacterBible] = useState<string | null>(null);
@@ -33,7 +33,7 @@ export function ScriptStudio() {
   const [frameLoading, setFrameLoading] = useState(false);
   const [pipelineLoading, setPipelineLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [editableScript, setEditableScript] = useState<string>('');
+  const [editableScript, setEditableScript] = useState<string>(scriptText || '');
   const [copy, setCopy] = useState(true);
 
   const navigate = useNavigate();
@@ -64,7 +64,8 @@ export function ScriptStudio() {
 
   useLayoutEffect(() => {
     setEditableScript(formatted);
-  }, [formatted]);
+    setScriptText(formatted);
+  }, [formatted, setScriptText]);
 
   const onGenerate = async () => {
     if (!prompt.trim()) {
@@ -132,6 +133,7 @@ export function ScriptStudio() {
 
   const handleScriptEdit = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setEditableScript(e.target.value);
+    setScriptText(e.target.value);
   };
 
   return (

@@ -3,7 +3,7 @@ import gsap from 'gsap';
 import clsx from 'clsx';
 import { 
   Captions, Film, Scissors, Play, Pause, SkipForward, SkipBack, 
-  Plus, X, Image, Video, Music, Wand2, ArrowRight 
+  Plus, X, Wand2, ArrowRight 
 } from 'lucide-react';
 import { getModels, VideoModel } from '../lib/api';
 import { MagneticButton } from '../components/ui/MagneticButton';
@@ -12,21 +12,12 @@ import { useNavigate } from 'react-router-dom';
 
 const base_url = import.meta.env.VITE_API_URL;
 
-type Clip = { id: string; label: string; start: number; end: number; color: string };
-
-const clips: Clip[] = [
-  { id: 'c1', label: 'SCN 01', start: 0, end: 6, color: 'bg-neon-purple/35' },
-  { id: 'c2', label: 'SCN 02', start: 6, end: 13, color: 'bg-neon-blue/35' },
-  { id: 'c3', label: 'SCN 03', start: 13, end: 21, color: 'bg-neon-pink/30' },
-  { id: 'c4', label: 'SCN 04', start: 21, end: 28, color: 'bg-neon-green/25' },
-];
-
 interface ReferenceLink {
   id: string;
   url: string;
   type: 'image' | 'video' | 'audio';
   label?: string;
-  role?: 'first_frame' | 'last_frame' | 'reference_video' | 'reference_image' | 'video';
+  role?: string;
 }
 
 export function EditorView() {
@@ -451,7 +442,6 @@ export function EditorView() {
         return;
       }
 
-      // Add reference links for context
       requestBody.referenceLinks = referenceLinks;
 
       const response = await fetch(`${base_url}/api/video-jobs/edit/${encodeURIComponent(runId)}`, {
@@ -484,15 +474,7 @@ export function EditorView() {
     }
   };
 
-  const handleSeek = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / rect.width;
-    const newTime = x * duration;
-    if (videoRef.current) {
-      videoRef.current.currentTime = newTime;
-      setT(newTime);
-    }
-  };
+
 
   const skipForward = () => {
     if (videoRef.current) {
@@ -509,8 +491,6 @@ export function EditorView() {
       setT(newTime);
     }
   };
-
-  const pct = Math.max(0, Math.min(1, t / duration));
 
   // Get model-specific UI hints
   const getModelHints = () => {
@@ -688,40 +668,7 @@ export function EditorView() {
             </div>
           </div>
           <div className="p-4">
-            <div className="rounded-2xl bg-black/25 p-4 ring-1 ring-white/10">
-              <div className="mb-3 flex items-center justify-between text-xs text-text-secondary">
-                <span className="font-mono">00:00</span>
-                <span className="font-mono">{formatTime(duration)}</span>
-              </div>
-              <div 
-                className="relative h-16 overflow-hidden rounded-xl bg-white/5 ring-1 ring-white/10 cursor-pointer"
-                onClick={handleSeek}
-              >
-                <div className="absolute inset-y-0 w-[2px] bg-neon-blue/90 shadow-glowBlue" style={{ left: `${pct * 100}%` }} />
-                <div className="absolute inset-y-0 left-0 bg-neon-purple/20" style={{ width: `${pct * 100}%` }} />
-                
-                {clips.map((c) => {
-                  const left = (c.start / duration) * 100;
-                  const width = ((c.end - c.start) / duration) * 100;
-                  return (
-                    <div
-                      key={c.id}
-                      className={clsx('absolute top-2 h-12 rounded-lg ring-1 ring-white/12', c.color)}
-                      style={{ left: `${left}%`, width: `${Math.max(width, 0.5)}%` }}
-                    >
-                      <div className="p-2 text-[11px] font-semibold text-text-primary">{c.label}</div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                <TimelineStat label="Subtitle track" value="Enabled (burn-in)" />
-                <TimelineStat label="Audio overlay" value="Synth pad + SFX" />
-                <TimelineStat label="Aspect ratio" value="9:16 vertical" />
-                <TimelineStat label="Status" value={videoData.status || 'Ready'} />
-              </div>
-            </div>
+            
 
             {/* Model Info */}
             {modelHints && (
@@ -961,15 +908,6 @@ export function EditorView() {
           </div>
         </div>
       </div>
-    </div>
-  );
-}
-
-function TimelineStat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
-      <div className="text-[11px] font-semibold tracking-[0.22em] text-text-muted">{label}</div>
-      <div className="mt-2 text-sm text-text-primary">{value}</div>
     </div>
   );
 }

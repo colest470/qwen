@@ -9,10 +9,7 @@ console.log('getVideosRouter module loaded');
 getVideosRouter.get("/video-jobs/all", async (req, res) => {
   try {
     const videos = await getVideos();
-
-    console.log(videos)
     
-    // Send the data back to the client
     res.status(200).json(videos);
   } catch (error) {
     console.error("Error fetching videos:", error);
